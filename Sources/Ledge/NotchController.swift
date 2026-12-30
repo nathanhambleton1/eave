@@ -27,10 +27,8 @@ final class NotchController: NSObject, NSWindowDelegate {
         host.safeAreaRegions = []
         // The content keeps one size and stays pinned to the top middle while the window changes around it.
         // If it resized too, SwiftUI would animate that as well and the drop would slide in from the side.
-        let canvas = CGSize(width: NotchModel.openWidth + 120, height: 700)
-        host.frame = NSRect(x: (container.bounds.width - canvas.width) / 2, y: container.bounds.height - canvas.height, width: canvas.width, height: canvas.height)
-        host.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin]
-        container.addSubview(host)
+        host.setFrameSize(NSSize(width: NotchModel.openWidth + 120, height: 700))
+        container.content = host
         panel.contentView = container
         panel.delegate = self
 
@@ -69,10 +67,11 @@ final class NotchController: NSObject, NSWindowDelegate {
         }
         if fresh { model.glassy = true; motion.pour(to: target) } else { motion.morph(to: target) }
 
+        HotKey.shared.choose()
         SystemStats.shared.run(tab == .home || tab == .system)
         if fresh || tab == .home { Music.shared.refresh() }
         if tab == .settings { Prefs.shared.refreshLogin() }
-        if byKeyboard { panel.makeKeyAndOrderFront(nil) }
+        if byKeyboard, !Snapshots.requested { panel.makeKeyAndOrderFront(nil) }
         startWatching()
     }
 

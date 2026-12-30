@@ -1,31 +1,36 @@
 #!/bin/bash
 # Builds Ledge.app and installs it in /Applications.
 #   ./build.sh                build, install and open
-#   ./build.sh --no-install   just build (into build/)
+#   ./build.sh --no-install   just build
+#
+# Everything is built outside this folder. Documents often syncs to iCloud, which would upload
+# thousands of build files, and which tags the app while it's being signed so that signing fails.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 BUNDLE_ID="com.hambleton.ledge"
 VERSION="1.0"
-APP="build/Ledge.app"
+OUT="$HOME/Library/Caches/com.hambleton.ledge.build"
+APP="$OUT/Ledge.app"
+mkdir -p "$OUT"
 
-swift build -c release
+swift build -c release --scratch-path "$OUT/swift"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Ledge "$APP/Contents/MacOS/Ledge"
+cp "$OUT/swift/release/Ledge" "$APP/Contents/MacOS/Ledge"
 
 # App icon, drawn by icon.swift.
-if [ ! -f build/AppIcon.icns ] || [ icon.swift -nt build/AppIcon.icns ]; then
-  SET=build/AppIcon.iconset
+if [ ! -f "$OUT"/AppIcon.icns ] || [ icon.swift -nt "$OUT"/AppIcon.icns ]; then
+  SET="$OUT/AppIcon.iconset"
   mkdir -p "$SET"
-  swift icon.swift build/icon.png
+  swift icon.swift "$OUT/icon.png"
   for s in 16 32 128 256 512; do
-    sips -z $s $s build/icon.png --out "$SET/icon_${s}x${s}.png" >/dev/null
-    sips -z $((s*2)) $((s*2)) build/icon.png --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
+    sips -z $s $s "$OUT/icon.png" --out "$SET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$OUT/icon.png" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$SET" -o build/AppIcon.icns
+  iconutil -c icns "$SET" -o "$OUT"/AppIcon.icns
 fi
-cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp "$OUT"/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

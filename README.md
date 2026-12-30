@@ -61,9 +61,11 @@ manager marks as private is never kept. The only things fetched from the interne
 ## Working on it
 
 ```bash
-swift test                                        # uses throwaway storage, never your real history
-.build/release/Ledge --snapshots out              # pictures of every tab over a photo and over white
-.build/release/Ledge --snapshots out --motion     # only the opening and closing, frame by frame
+# Throwaway storage, never your real history. Built outside this folder, like build.sh does.
+swift test --scratch-path ~/Library/Caches/com.hambleton.ledge.build/tests
+
+# Pictures of every tab, or with --motion only the opening and closing, frame by frame.
+/Applications/Ledge.app/Contents/MacOS/Ledge --snapshots ~/Desktop/ledge-pictures
 ```
 
 The look follows [nathanham.tech](https://nathanham.tech): black, SF Mono, a `>` prompt, character-cell meters and an accent that

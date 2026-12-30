@@ -14,6 +14,8 @@ enum Snapshots {
         let arguments = CommandLine.arguments
         if let i = arguments.firstIndex(of: "--snapshots"), arguments.indices.contains(i + 1) { folder = URL(fileURLWithPath: arguments[i + 1]) }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Behind every other window, so it never gets in the way of someone using the Mac.
+        NotchController.shared.panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
         Task {
             for (name, light) in [("photo", false), ("white", true)] {
                 showBackdrop(light: light)
@@ -119,6 +121,14 @@ enum Snapshots {
         var ids: [UnsafeRawPointer?] = [NotchController.shared.panel, backdrop].map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
         guard let list = CFArrayCreate(nil, &ids, ids.count, nil),
               let image = unsafeBitCast(symbol, to: Create.self)(.null, list, 0)?.takeRetainedValue() else { return NSLog("Ledge: no picture for \(name)") }
-        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+        // The hardware notch isn't in any picture the Mac can take, so it's drawn in, to see what it covers.
+        let picture = NSBitmapImageRep(cgImage: image), notch = NotchModel.shared.notch, scale = CGFloat(image.width) / backdrop.frame.width
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
+        NSColor.black.setFill()
+        let spot = NSRect(x: (backdrop.frame.width - notch.width) / 2 * scale, y: CGFloat(image.height) - notch.height * scale, width: notch.width * scale, height: (notch.height + 20) * scale)
+        NSBezierPath(roundedRect: spot, xRadius: 10 * scale, yRadius: 10 * scale).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        try? picture.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
     }
 }

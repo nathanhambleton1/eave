@@ -31,8 +31,28 @@ final class NotchContainer: NSView {
     var onDragExit: () -> Void = {}
     var onDrop: (NSPasteboard) -> Bool = { _ in false }
 
+    /// Keeps one size and hangs from the exact top middle, whatever size the window is. Autoresizing can't be
+    /// trusted with this: it shares out rounding and starting offsets, and the panel drifted sideways.
+    var content: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let content { addSubview(content); hang() }
+        }
+    }
+
+    private func hang() {
+        guard let content else { return }
+        content.setFrameOrigin(NSPoint(x: bounds.midX - content.frame.width / 2, y: bounds.maxY - content.frame.height))
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        hang()
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
+        autoresizesSubviews = false
         let promises = NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
         registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff] + promises)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))

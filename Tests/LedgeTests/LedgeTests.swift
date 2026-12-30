@@ -167,13 +167,13 @@ import Testing
     }
 
     @Test(arguments: [152.0, 336, 272, 450]) func opensAndCloses(_ content: Double) {
-        let open = CGSize(width: 700, height: 33.5 + content), m = Motion(view: NSView())
+        let open = CGSize(width: 750, height: 33.5 + content), m = Motion(view: NSView())
         m.rest(at: closed)
         m.pour(to: open)
         let opening = run(m, seconds: 1.6)
-        #expect(m.isResting && abs(m.width.value - 700) < 0.5 && abs(m.height.value - open.height) < 0.5)
+        #expect(m.isResting && abs(m.width.value - 750) < 0.5 && abs(m.height.value - open.height) < 0.5)
         // Swings past a little, but stays inside the 64 points of room the window leaves.
-        #expect(opening.width.upperBound > 703 && opening.width.upperBound < 730)
+        #expect(opening.width.upperBound > 753 && opening.width.upperBound < 782)
         #expect(opening.height.upperBound + opening.bulge.upperBound < open.height + 64)
         #expect(opening.bulge.upperBound > 14 && opening.bulge.lowerBound < -4)
 
@@ -192,5 +192,24 @@ import Testing
         m.retract(to: closed)
         let closing = run(m, seconds: 1.2)
         #expect(m.isResting && closing.width.lowerBound > 262 && closing.biggestStep < 60)
+    }
+}
+
+/// The panel once drifted sideways, and under the notch, whenever its window changed size.
+@MainActor @Suite struct CenteringTests {
+    @Test func contentStaysInTheMiddle() {
+        let container = NotchContainer(frame: .zero), content = NSView(frame: NSRect(x: 0, y: 0, width: 820, height: 700))
+        container.content = content
+        for (width, height) in [(272.0, 34.0), (828, 250), (760, 216), (828, 434), (760, 400), (198, 34), (326, 98), (828, 276)] {
+            container.setFrameSize(NSSize(width: width, height: height))
+            #expect(content.frame.midX == width / 2 && content.frame.maxY == height)
+        }
+    }
+
+    @Test func tabsFitBesideTheNotch() {
+        // The same type and spacing as TopBar, with room to spare beside a notch a little wider than this Mac's 185 points.
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
+        let tabs = Tab.main.map { ($0.rawValue as NSString).size(withAttributes: [.font: font]).width + 16 }.reduce(0, +) + 3
+        #expect(NotchModel.openFlare + 10 + tabs + 10 < (NotchModel.openWidth - 200) / 2)
     }
 }

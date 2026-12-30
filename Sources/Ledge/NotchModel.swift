@@ -23,7 +23,7 @@ enum Tab: String, CaseIterable {
 final class NotchModel {
     static let shared = NotchModel()
 
-    static let openWidth: CGFloat = 700
+    static let openWidth: CGFloat = 750
     static let openFlare: CGFloat = 14
     static let closedFlare: CGFloat = 6
     static let openCorner: CGFloat = 30
