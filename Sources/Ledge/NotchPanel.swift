@@ -1,0 +1,59 @@
+import AppKit
+
+/// Floats over the menu bar on every space, and takes the keyboard without taking the app in front away.
+final class NotchPanel: NSPanel {
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        isMovable = false
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
+        animationBehavior = .none
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    /// The system would otherwise push the window down below the menu bar.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// Holds the SwiftUI content. Notices the mouse arriving, and takes anything dropped on it.
+final class NotchContainer: NSView {
+    var onEnter: () -> Void = {}
+    var onExit: () -> Void = {}
+    var onDragEnter: () -> Void = {}
+    var onDragExit: () -> Void = {}
+    var onDrop: (NSPasteboard) -> Bool = { _ in false }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        let promises = NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff] + promises)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func mouseEntered(with event: NSEvent) { onEnter() }
+    override func mouseExited(with event: NSEvent) { onExit() }
+
+    /// Things dragged out of Ledge shouldn't land back on it.
+    private func isOwn(_ info: NSDraggingInfo) -> Bool { info.draggingSource != nil }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !isOwn(sender) else { return [] }
+        onDragEnter()
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { isOwn(sender) ? [] : .copy }
+    override func draggingExited(_ sender: NSDraggingInfo?) { onDragExit() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { onDragExit() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { !isOwn(sender) && onDrop(sender.draggingPasteboard) }
+}

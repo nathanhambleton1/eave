@@ -1,0 +1,196 @@
+import AppKit
+import Testing
+@testable import Ledge
+
+@Suite struct CalculatorTests {
+    @Test(arguments: [
+        ("2+2", "4"), ("2 + 3 * 4", "14"), ("(2+3)*4", "20"), ("2^10", "1,024"), ("-3^2", "-9"), ("10/4", "2.5"), ("15% of 240", "36"),
+        ("200 + 10%", "220"), ("200 - 10%", "180"), ("sqrt(144)", "12"), ("1,200 * 2", "2,400"), ("3x4", "12"), ("2(3+4)", "14"),
+        ("5!", "120"), ("0.1+0.2", "0.3"), ("(1+2", "3"), ("2*pi", "6.28318530718"),
+        ("10 km to miles", "6.2137 mi"), ("72 f in c", "22.2222 °C"), ("5 lb to kg", "2.268 kg"),
+    ])
+    func answers(_ sum: String, _ expected: String) { #expect(Calculator.answer(sum) == expected) }
+
+    @Test(arguments: ["", "42", "chrome", "2+", "1/0", "((((", "e", "xcode", "3d", "10 km to kg", "x", "f(2)", "1..2+3", "2024-report.pdf"])
+    func ignores(_ text: String) { #expect(Calculator.answer(text) == nil) }
+
+    @Test func survivesDeepNesting() { #expect(Calculator.answer(String(repeating: "(", count: 5000) + "1+1") == nil) }
+}
+
+@Suite struct FuzzyTests {
+    private func best(_ query: String, _ names: [String]) -> String? {
+        names.compactMap { n in Fuzzy.score(query, n).map { (n, $0) } }.max { $0.1 < $1.1 }?.0
+    }
+
+    @Test func ranking() {
+        let apps = ["Google Chrome", "Visual Studio Code", "Spotify", "Speedtest", "Xcode", "System Settings", "Safari", "GitHub Desktop"]
+        #expect(best("chrome", apps) == "Google Chrome")
+        #expect(best("vsc", apps) == "Visual Studio Code")
+        #expect(best("code", apps) == "Visual Studio Code")
+        #expect(best("xc", apps) == "Xcode")
+        #expect(best("spot", apps) == "Spotify")
+        #expect(best("git desk", apps) == "GitHub Desktop")
+        #expect(best("hub", apps) == "GitHub Desktop")
+        #expect(best("zzz", apps) == nil)
+    }
+
+    @Test func accents() { #expect(Fuzzy.score("resume", "Résumé.pdf") != nil) }
+}
+
+@MainActor @Suite struct SearchTests {
+    @Test func addresses() {
+        #expect(SearchModel.address("github.com")?.absoluteString == "https://github.com")
+        #expect(SearchModel.address("localhost:3000")?.absoluteString == "http://localhost:3000")
+        #expect(SearchModel.address("report.pdf") == nil)
+        #expect(SearchModel.address("hello world.com") == nil)
+        #expect(SearchModel.address("file:///etc/passwd") == nil)
+    }
+
+    @Test func findsFiles() {
+        // Every home folder has this one.
+        #expect(FileSearch.find("documents").contains { $0.path == NSHomeDirectory() + "/Documents" })
+    }
+
+    @Test func noise() {
+        #expect(FileSearch.isNoise(NSHomeDirectory() + "/Library/Caches/x"))
+        #expect(FileSearch.isNoise(NSHomeDirectory() + "/code/node_modules/x/y.js"))
+        #expect(!FileSearch.isNoise(NSHomeDirectory() + "/Documents/plan.pdf"))
+    }
+
+    @Test func groupsHelpers() {
+        #expect(ProcessSampler.group("/Applications/A.app/Contents/Frameworks/B.app/Contents/MacOS/B") == "/Applications/A.app")
+        #expect(ProcessSampler.group("/usr/sbin/cupsd") == "/usr/sbin/cupsd")
+    }
+}
+
+/// Uses clipboards of its own, never the real one.
+@MainActor @Suite(.serialized) struct ClipboardTests {
+    private func board() -> NSPasteboard { let b = NSPasteboard.withUniqueName(); b.clearContents(); return b }
+
+    @Test func readsTextAndLinks() {
+        let b = board()
+        b.setString("hello there", forType: .string)
+        #expect(ClipboardStore.shared.read(b)?.kind == .text)
+        b.clearContents()
+        b.setString("https://nathanham.tech/games", forType: .string)
+        #expect(ClipboardStore.shared.read(b)?.kind == .link)
+    }
+
+    @Test func skipsPasswordsAndBlanks() {
+        let b = board()
+        b.setString("hunter2", forType: .string)
+        b.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+        #expect(ClipboardStore.shared.read(b) == nil)
+        b.clearContents()
+        b.setString("  \n ", forType: .string)
+        #expect(ClipboardStore.shared.read(b) == nil)
+    }
+
+    @Test func roundTrips() throws {
+        let b = board(), c = board()
+        b.setString("styled", forType: .string)
+        b.setData(Data("<b>styled</b>".utf8), forType: .html)
+        let item = try #require(ClipboardStore.shared.read(b))
+        ClipboardStore.shared.write(item, to: c)
+        #expect(c.string(forType: .string) == "styled")
+        #expect(c.data(forType: .html) == Data("<b>styled</b>".utf8))
+
+        b.clearContents()
+        b.writeObjects([URL(fileURLWithPath: "/etc/hosts") as NSURL])
+        let file = try #require(ClipboardStore.shared.read(b))
+        #expect(file.kind == .files)
+        ClipboardStore.shared.write(file, to: c)
+        #expect((c.readObjects(forClasses: [NSURL.self]) as? [URL])?.first?.path == "/etc/hosts")
+    }
+
+    @Test func keepsImages() throws {
+        let b = board(), c = board()
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 6, bitsPerSample: 8, samplesPerPixel: 4,
+                                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        b.setData(rep.representation(using: .png, properties: [:]), forType: .png)
+        let item = try #require(ClipboardStore.shared.read(b))
+        #expect(item.kind == .image && item.text == "Image, 8 × 6")
+        ClipboardStore.shared.write(item, to: c)
+        #expect(c.data(forType: .png) != nil)
+    }
+
+    @Test func orderPinsAndLimit() {
+        let store = ClipboardStore.shared
+        store.items.forEach(store.remove)
+        for i in 0..<(ClipboardStore.limit + 5) { store.add(ClipItem(kind: .text, text: "item \(i)", key: "text:item \(i)")) }
+        #expect(store.items.count == ClipboardStore.limit)
+        #expect(store.items.first?.text == "item \(ClipboardStore.limit + 4)")
+        // Copying something old again moves it up instead of repeating it.
+        store.add(ClipItem(kind: .text, text: "item 100", key: "text:item 100"))
+        #expect(store.items.count == ClipboardStore.limit && store.items.first?.text == "item 100")
+        store.togglePin(store.items[50])
+        let pinned = store.matching("").first
+        #expect(pinned?.pinned == true)
+        #expect(store.matching("item 100").contains { $0.text == "item 100" })
+        store.clear()
+        #expect(store.items.count == 1 && store.items.first?.id == pinned?.id)
+    }
+
+    @Test func shelfHoldsFilesWithoutMovingThem() throws {
+        let shelf = ShelfStore.shared
+        shelf.clear()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ledge-\(UUID()).txt")
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let b = board()
+        b.writeObjects([file as NSURL])
+        #expect(shelf.add(from: b))
+        #expect(shelf.add(from: b))
+        #expect(shelf.items.count == 1)
+        b.clearContents()
+        b.setString("a note", forType: .string)
+        #expect(shelf.add(from: b))
+        #expect(shelf.items.map(\.kind) == [.file, .text])
+        shelf.clear()
+        #expect(shelf.items.isEmpty && FileManager.default.fileExists(atPath: file.path))
+    }
+}
+
+/// The outline's movement, checked in numbers: how far it overshoots, that it always arrives, and that interrupting it is smooth.
+@MainActor @Suite struct MotionTests {
+    private let closed = CGSize(width: 272, height: 33.5)
+
+    private func run(_ m: Motion, seconds: Double) -> (width: ClosedRange<Double>, height: ClosedRange<Double>, bulge: ClosedRange<Double>, biggestStep: Double) {
+        var widths = [m.width.value], heights = [m.height.value], bulges = [m.bulge.value], step = 0.0
+        for _ in 0..<Int(seconds * 120) {
+            let before = m.width.value
+            m.advance(by: 1.0 / 120)
+            step = max(step, abs(m.width.value - before))
+            widths.append(m.width.value); heights.append(m.height.value); bulges.append(m.bulge.value)
+        }
+        return (widths.min()!...widths.max()!, heights.min()!...heights.max()!, bulges.min()!...bulges.max()!, step)
+    }
+
+    @Test(arguments: [152.0, 336, 272, 450]) func opensAndCloses(_ content: Double) {
+        let open = CGSize(width: 700, height: 33.5 + content), m = Motion(view: NSView())
+        m.rest(at: closed)
+        m.pour(to: open)
+        let opening = run(m, seconds: 1.6)
+        #expect(m.isResting && abs(m.width.value - 700) < 0.5 && abs(m.height.value - open.height) < 0.5)
+        // Swings past a little, but stays inside the 64 points of room the window leaves.
+        #expect(opening.width.upperBound > 703 && opening.width.upperBound < 730)
+        #expect(opening.height.upperBound + opening.bulge.upperBound < open.height + 64)
+        #expect(opening.bulge.upperBound > 14 && opening.bulge.lowerBound < -4)
+
+        m.retract(to: closed)
+        let closing = run(m, seconds: 1)
+        #expect(m.isResting)
+        // Never visibly narrower or shorter than the notch it's going back into.
+        #expect(closing.width.lowerBound > 268 && closing.height.lowerBound > 31)
+    }
+
+    @Test(arguments: [0.03, 0.1, 0.2, 0.4]) func closesSmoothlyHalfway(_ moment: Double) {
+        let m = Motion(view: NSView())
+        m.rest(at: closed)
+        m.pour(to: CGSize(width: 700, height: 185))
+        _ = run(m, seconds: moment)
+        m.retract(to: closed)
+        let closing = run(m, seconds: 1.2)
+        #expect(m.isResting && closing.width.lowerBound > 262 && closing.biggestStep < 60)
+    }
+}
