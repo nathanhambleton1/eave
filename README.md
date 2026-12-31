@@ -9,7 +9,7 @@
 Glass pours out of it with your music, your clipboard, a shelf for files, your Mac's vitals and a launcher.<br>
 Then it's a notch again.
 
-[![Release](https://img.shields.io/github/v/release/nathanhambleton1/eave?style=flat-square&color=ff7b72&labelColor=0b0b0f&label=release)](https://github.com/nathanhambleton1/eave/releases/latest)
+[![Release](https://img.shields.io/github/v/release/nathanhambleton1/eave?style=flat-square&color=ff7b72&labelColor=0b0b0f&label=release&cacheSeconds=3600)](https://github.com/nathanhambleton1/eave/releases/latest)
 [![macOS 26 or later](https://img.shields.io/badge/macOS-26_or_later-5b3a9e?style=flat-square&labelColor=0b0b0f)](#install)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI_%2B_AppKit-ff9d5c?style=flat-square&labelColor=0b0b0f)](#build-it-yourself)
 
