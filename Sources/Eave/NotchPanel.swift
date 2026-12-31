@@ -77,7 +77,20 @@ final class NotchContainer: NSView {
         }
     }
 
+    private var pinned: (view: NSView, place: CGRect)?
+
+    /// Puts something on top of the content, at a place measured from the top middle, and keeps it there.
+    func pin(_ view: NSView, at place: CGRect) {
+        if view.superview !== self { addSubview(view) }
+        pinned = (view, place)
+        hang()
+    }
+
     private func hang() {
+        if let pinned, pinned.view.superview === self {
+            let p = pinned.place
+            pinned.view.frame = NSRect(x: bounds.midX + p.minX, y: bounds.maxY - p.maxY, width: p.width, height: p.height)
+        }
         guard let content else { return }
         content.setFrameOrigin(NSPoint(x: bounds.midX - content.frame.width / 2, y: bounds.maxY - content.frame.height))
     }

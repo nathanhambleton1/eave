@@ -3,14 +3,13 @@ import SwiftUI
 struct SearchView: View {
     @Environment(NotchModel.self) private var model
     @State private var search = SearchModel.shared
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(">").font(Theme.mono(20, .bold)).foregroundStyle(Theme.accent)
-                TextField("", text: $search.query, prompt: Text("Search apps, files and commands").foregroundStyle(Theme.faint))
-                    .textFieldStyle(.plain).font(Theme.mono(18, .medium)).focused($typing)
+                TypingField(text: $search.query, prompt: "Search apps, files and commands", font: .monospacedSystemFont(ofSize: 18, weight: .medium),
+                            shown: model.isOpen && model.tab == .search, focus: true)
             }
             .padding(.horizontal, 6)
             .frame(height: 58)
@@ -42,10 +41,7 @@ struct SearchView: View {
             }
         }
         .onChange(of: height, initial: true) { _, height in NotchController.shared.searchHeightChanged(height) }
-        .onAppear {
-            search.reset()
-            DispatchQueue.main.async { typing = true }
-        }
+        .onAppear { search.reset() }
     }
 
     private var height: CGFloat {

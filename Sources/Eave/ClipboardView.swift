@@ -38,9 +38,6 @@ final class ClipboardList {
 struct ClipboardView: View {
     @Environment(NotchModel.self) private var model
     @State private var list = ClipboardList.shared
-    @FocusState private var typing: Bool
-    /// Whether the search field is a real one yet.
-    @State private var canType = false
 
     /// The view stays when the panel closes or changes tabs, so it has to be told.
     private var shown: Bool { model.isOpen && model.tab == .clipboard }
@@ -50,25 +47,12 @@ struct ClipboardView: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Text(">").font(Theme.mono(13, .bold)).foregroundStyle(Theme.accent)
-                ZStack(alignment: .leading) {
-                    // A real field is slow to start, and draws itself again and again while the panel moves, so words that look
-                    // the same stand in for it until then. Hidden, it's gone, or it could catch what's typed somewhere else.
-                    if canType {
-                        TextField("", text: $list.query, prompt: Text("Search what you copied").foregroundStyle(Theme.faint))
-                            .textFieldStyle(.plain).font(.system(size: 13)).focused($typing)
-                    } else {
-                        Text("Search what you copied").font(.system(size: 13)).foregroundStyle(Theme.faint)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture { startTyping() }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                TypingField(text: $list.query, prompt: "Search what you copied", font: .systemFont(ofSize: 13), shown: shown, focus: model.byKeyboard)
                 Text("\(items.count)").font(Theme.mono(11)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .inset(Capsule(), lit: typing)
+            .inset(Capsule(), lit: shown && Typist.shared.typing)
 
             if items.isEmpty {
                 if ClipboardStore.shared.denied {
@@ -99,19 +83,7 @@ struct ClipboardView: View {
             }
         }
         .padding(.top, 12)
-        .task(id: shown) {
-            guard shown else { (typing, canType) = (false, false); return }
-            list.reset()
-            // From the keyboard, typing may follow at once.
-            if model.byKeyboard { return startTyping() }
-            try? await Task.sleep(for: .seconds(0.5))
-            if !Task.isCancelled { canType = true }
-        }
-    }
-
-    private func startTyping() {
-        canType = true
-        DispatchQueue.main.async { typing = true }
+        .onChange(of: shown) { if shown { list.reset() } }
     }
 }
 

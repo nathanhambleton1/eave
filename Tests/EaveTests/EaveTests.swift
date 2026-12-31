@@ -260,6 +260,66 @@ import Testing
     }
 }
 
+/// The one text field, which sits on top of the panel instead of inside it.
+@MainActor @Suite(.serialized) struct TypistTests {
+    private let container = NotchContainer(frame: NSRect(x: 0, y: 0, width: 900, height: 500))
+    private let place = CGRect(x: 30, y: 20, width: 500, height: 22)
+    private var panel: NotchPanel { NotchController.shared.panel }
+
+    init() { panel.contentView = container }
+
+    private final class Typed { var text = "" }
+
+    private func begin(_ id: UUID, _ typed: Typed, text: String = "", focus: Bool = true) {
+        Typist.shared.begin(for: id, text: text, prompt: "Search", font: .systemFont(ofSize: 13), at: place, focus: focus) { typed.text = $0 }
+    }
+
+    private func press(_ keys: String) { (panel.firstResponder as? NSTextView)?.insertText(keys, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+
+    @Test func hearsTheVeryFirstKey() {
+        let id = UUID(), typed = Typed()
+        begin(id, typed)
+        #expect(!Typist.shared.settled && Typist.shared.typing)
+        for key in "note" { press(String(key)) }
+        #expect(typed.text == "note")
+        Typist.shared.end(for: id)
+    }
+
+    @Test func hearsNothingOnceItsTabIsGone() {
+        let id = UUID(), typed = Typed()
+        begin(id, typed)
+        press("a")
+        Typist.shared.end(for: id)
+        press("b")
+        #expect(typed.text == "a" && !Typist.shared.typing && container.subviews.isEmpty && !(panel.firstResponder is NSTextView))
+    }
+
+    @Test func waitsForAClickWhenOpenedWithTheMouse() {
+        let id = UUID(), typed = Typed()
+        begin(id, typed, focus: false)
+        press("a")
+        #expect(typed.text.isEmpty && !Typist.shared.typing && container.subviews.count == 1)
+        Typist.shared.end(for: id)
+    }
+
+    @Test func passesFromOneTabToTheNext() {
+        let first = UUID(), second = UUID(), old = Typed(), new = Typed()
+        begin(first, old)
+        press("a")
+        begin(second, new)
+        Typist.shared.end(for: first)  // on its way out, and late to say so
+        press("b")
+        #expect(old.text == "a" && new.text == "b" && Typist.shared.owner == second)
+        Typist.shared.show("", for: second)  // cleared with escape
+        press("c")
+        #expect(new.text == "c")
+        Typist.shared.show("notes", for: second)  // from a link
+        press("!")
+        #expect(new.text == "notes!")
+        Typist.shared.end(for: second)
+    }
+}
+
 /// The panel once drifted sideways, and under the notch, whenever its window changed size.
 @MainActor @Suite struct CenteringTests {
     @Test func contentStaysInTheMiddle() {

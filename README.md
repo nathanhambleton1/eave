@@ -160,6 +160,7 @@ docs/film.sh
 | [`NotchShape.swift`](Sources/Eave/NotchShape.swift) | The outline, the drop hanging from it, and how it leans towards the mouse |
 | [`NotchController.swift`](Sources/Eave/NotchController.swift) | When it opens and closes |
 | [`Search/`](Sources/Eave/Search) | The launcher |
+| [`TypingField.swift`](Sources/Eave/TypingField.swift) | The text field, which keeps still while the glass moves |
 | [`Showcase.swift`](Sources/Eave/Showcase.swift) | The film crew |
 | [`Benchmark.swift`](Sources/Eave/Benchmark.swift) | The stopwatch |
 

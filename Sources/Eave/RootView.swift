@@ -233,6 +233,7 @@ private struct OpenPanel: View {
                 if !model.tab.isKept {
                     content
                         .frame(height: model.tab == .search ? model.searchHeight : model.tab.contentHeight, alignment: .top)
+                        .coordinateSpace(.named(TypingField.space))
                         // Opened again, it starts afresh.
                         .id("\(model.tab.rawValue) \(model.session)")
                         // The old tab is nearly gone before the new one is readable, so their words never tangle.
@@ -250,6 +251,7 @@ private struct OpenPanel: View {
         let shown = model.tab == tab, slowness = NotchController.shared.motion.slowness
         return view()
             .frame(height: tab.contentHeight, alignment: .top)
+            .coordinateSpace(.named(TypingField.space))
             .animation(shown ? .smooth(duration: 0.30 * slowness).delay(0.05 * slowness) : .easeOut(duration: 0.18 * slowness)) {
                 $0.modifier(Surfacing(amount: shown ? 0 : 1, depth: 0.6))
             }

@@ -14,6 +14,7 @@ enum Benchmark {
         notch.panel.ignoresMouseEvents = true
         Task {
             Samples.fill()
+            AppIndex.shared.refresh()
             // As long a history as there can be.
             for i in 0..<180 { ClipboardStore.shared.add(ClipItem(kind: .text, text: "Something copied a while ago, number \(i)", app: "Notes", key: "more \(i)")) }
             try? await Task.sleep(for: .seconds(2))

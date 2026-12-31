@@ -54,7 +54,12 @@ enum Snapshots {
                     NotchController.shared.open(tab, byKeyboard: true)
                     if tab == .search {
                         AppIndex.shared.refresh()
-                        try? await Task.sleep(for: .seconds(0.7))
+                        try? await Task.sleep(for: .seconds(0.1))
+                        SearchModel.shared.query = "safari and more"
+                        try? await Task.sleep(for: .seconds(0.32))
+                        capture("search-likeness-\(name)")
+                        try? await Task.sleep(for: .seconds(0.3))
+                        capture("search-field-\(name)")
                         SearchModel.shared.query = "s"
                     }
                     try? await Task.sleep(for: .seconds(tab == .system ? 2.4 : 0.9))
