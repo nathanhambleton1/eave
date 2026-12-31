@@ -7,6 +7,9 @@ enum Tab: String, CaseIterable {
     /// The ones listed beside the notch. Settings and search have their own buttons.
     static let main: [Tab] = [.home, .clipboard, .shelf, .system]
 
+    /// Stays built while it isn't showing, because building it takes longer than a frame.
+    var isKept: Bool { self == .home || self == .clipboard }
+
     var contentHeight: CGFloat {
         switch self {
         case .home: 152

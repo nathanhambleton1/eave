@@ -104,8 +104,8 @@ private struct Scrubber: View {
 
     var body: some View {
         let music = Music.shared
-        // Only while it can be seen: home stays built when the panel is closed.
-        TimelineView(.periodic(from: .now, by: music.isPlaying && dragging == nil && model.isOpen ? 0.5 : 3600)) { context in
+        // Only while it can be seen: home stays built when it is hidden.
+        TimelineView(.periodic(from: .now, by: music.isPlaying && dragging == nil && model.isOpen && model.tab == .home ? 0.5 : 3600)) { context in
             let position = dragging.map { $0 * music.duration } ?? music.position(at: context.date)
             HStack(spacing: 10) {
                 Text(Format.clock(position))

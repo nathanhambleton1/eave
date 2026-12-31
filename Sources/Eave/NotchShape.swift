@@ -18,9 +18,9 @@ struct NotchShape: Shape, Equatable {
         /// How close the mouse has to be before anything happens.
         static let range: CGFloat = 80
         /// The furthest any part of the outline moves.
-        static let most: CGFloat = 13
+        static let most: CGFloat = 11
         /// How much of the outline comes along.
-        static let breadth: CGFloat = 24
+        static let breadth: CGFloat = 38
     }
 
     func path(in r: CGRect) -> Path {
@@ -56,9 +56,10 @@ struct NotchShape: Shape, Equatable {
             anchor = CGPoint(x: min(max(mouse.x, left), right), y: min(max(mouse.y, r.minY + min(14, r.height / 2)), r.maxY))
             let away = CGVector(dx: mouse.x - anchor.x, dy: mouse.y - anchor.y), distance = hypot(away.dx, away.dy)
             guard distance > 0.01, distance < Reach.range else { return nil }
-            // Stronger the nearer it is, but never more than half the way there: the mouse does the touching.
+            // Swells from nothing at the edge of its range, and eases off again as the mouse arrives. Always less than
+            // the distance left, so the mouse does the touching.
             let near = 1 - distance / Reach.range, eased = near * near * (3 - 2 * near)
-            let length = min(Reach.most * eased, distance * 0.5) * reach.amount
+            let length = Reach.most * eased * distance / (distance + Reach.most) * reach.amount
             (x, y, top) = (away.dx / distance * length, away.dy / distance * length, r.minY)
         }
 

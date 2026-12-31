@@ -29,7 +29,7 @@ struct RootView: View {
                 .animation(.easeOut(duration: model.isOpen ? 0.08 : 0.2).delay(model.isOpen ? 0 : 0.16 * slowness), value: model.isOpen)
                 .clipShape(opening)
 
-            // Always here, on home, even while closed: building it takes longer than a frame, which is no way to start
+            // Always here, even while closed: building it takes longer than a frame, which is no way to start
             // an animation. Hidden, nothing in it changes, so it costs nothing to keep.
             OpenPanel()
                 .frame(width: NotchModel.openWidth)
@@ -227,30 +227,44 @@ private struct OpenPanel: View {
         let sunk = AnyTransition.modifier(active: Surfacing(amount: 1, depth: 0.6), identity: Surfacing(amount: 0))
         VStack(spacing: 0) {
             TopBar().frame(height: model.notch.height)
-            content
-                .padding(.horizontal, NotchModel.openFlare + 20)
-                .frame(maxWidth: .infinity, alignment: .top)
-                // Opened again, everything but home starts afresh.
-                .id(model.tab == .home ? "home" : "\(model.tab.rawValue) \(model.session)")
-                // The old tab is nearly gone before the new one is readable, so their words never tangle.
-                .transition(.asymmetric(insertion: sunk.animation(.smooth(duration: 0.30 * slowness).delay(0.05 * slowness)),
-                                        removal: sunk.animation(.easeOut(duration: 0.18 * slowness))))
+            ZStack(alignment: .top) {
+                kept(.home) { HomeView() }
+                kept(.clipboard) { ClipboardView() }
+                if !model.tab.isKept {
+                    content
+                        .frame(height: model.tab == .search ? model.searchHeight : model.tab.contentHeight, alignment: .top)
+                        // Opened again, it starts afresh.
+                        .id("\(model.tab.rawValue) \(model.session)")
+                        // The old tab is nearly gone before the new one is readable, so their words never tangle.
+                        .transition(.asymmetric(insertion: sunk.animation(.smooth(duration: 0.30 * slowness).delay(0.05 * slowness)),
+                                                removal: sunk.animation(.easeOut(duration: 0.18 * slowness))))
+                }
+            }
+            .padding(.horizontal, NotchModel.openFlare + 20)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
     }
 
-    @ViewBuilder private var content: some View {
-        let height = model.tab == .search ? model.searchHeight : model.tab.contentHeight
-        Group {
-            switch model.tab {
-            case .home: HomeView()
-            case .clipboard: ClipboardView()
-            case .shelf: ShelfView()
-            case .system: SystemView()
-            case .settings: SettingsView()
-            case .search: SearchView()
+    /// Comes and goes just as the others do, but is only ever hidden.
+    private func kept(_ tab: Tab, @ViewBuilder _ view: () -> some View) -> some View {
+        let shown = model.tab == tab, slowness = NotchController.shared.motion.slowness
+        return view()
+            .frame(height: tab.contentHeight, alignment: .top)
+            .animation(shown ? .smooth(duration: 0.30 * slowness).delay(0.05 * slowness) : .easeOut(duration: 0.18 * slowness)) {
+                $0.modifier(Surfacing(amount: shown ? 0 : 1, depth: 0.6))
             }
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.tab {
+        case .home, .clipboard: EmptyView()
+        case .shelf: ShelfView()
+        case .system: SystemView()
+        case .settings: SettingsView()
+        case .search: SearchView()
         }
-        .frame(height: height, alignment: .top)
     }
 }
 
@@ -264,6 +278,7 @@ private struct TopBar: View {
             HStack(spacing: 1) {
                 ForEach(Tab.main, id: \.self) { tab in TabButton(tab: tab, glass: glass) }
             }
+            .animation(.smooth(duration: 0.28 * NotchController.shared.motion.slowness), value: model.tab)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Color.clear.frame(width: model.notch.width)
@@ -294,14 +309,58 @@ private struct TabButton: View {
                 .font(Theme.mono(11, on ? .bold : .medium))
                 .foregroundStyle(on ? Theme.accent : hovering ? Theme.ink : Theme.dim)
                 .fixedSize()
+                // The capsule slides; the word just changes. Animated, it would be drawn again letter by letter for every frame.
+                .transaction { $0.animation = nil }
                 .padding(.horizontal, 8)
                 .frame(height: 24)
-                .background { if on { Capsule().fill(.clear).inset(Capsule(), lit: true, deep: true).matchedGeometryEffect(id: "tab", in: glass) } }
+                .background { if on { Capsule().fill(.black.opacity(0.38)).overlay(CapsuleEdge()).matchedGeometryEffect(id: "tab", in: glass) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(Press())
         .onHover { hovering = $0 }
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The lit edge of an inset capsule, as in Theme, for one that changes size as it slides. Redrawing even something this
+/// small for every frame means waiting each time for the screen to be done with the last one, so it's layers instead.
+private struct CapsuleEdge: NSViewRepresentable {
+    func makeNSView(context: Context) -> EdgeView { EdgeView() }
+    func updateNSView(_ view: EdgeView, context: Context) {}
+
+    final class EdgeView: NSView {
+        private let light = CAGradientLayer(), line = CAShapeLayer()
+
+        init() {
+            super.init(frame: .zero)
+            wantsLayer = true
+            layerContentsRedrawPolicy = .never
+            light.colors = [CGColor(gray: 1, alpha: 0.45), CGColor(gray: 1, alpha: 0.04)]
+            light.startPoint = CGPoint(x: 0.5, y: 0)
+            light.endPoint = CGPoint(x: 0.5, y: 1)
+            line.fillColor = nil
+            line.strokeColor = .black
+            line.lineWidth = 0.75
+            light.mask = line
+            layer?.addSublayer(light)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            let edge = bounds.insetBy(dx: 0.375, dy: 0.375)
+            guard edge.width > 0, edge.height > 0 else { return }
+            let round = min(edge.width, edge.height) / 2
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            light.frame = bounds
+            line.frame = light.bounds
+            line.path = CGPath(roundedRect: edge, cornerWidth: round, cornerHeight: round, transform: nil)
+            CATransaction.commit()
+        }
     }
 }
 

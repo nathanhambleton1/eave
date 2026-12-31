@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import Eave
 
@@ -199,16 +200,20 @@ import Testing
 @MainActor @Suite struct ReachTests {
     private let frame = CGRect(x: 100, y: 0, width: 272, height: 33.5)
 
+    private func path(_ x: Double, _ y: Double) -> Path { NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), amount: 1)).path(in: frame) }
+
     private func outline(_ x: Double, _ y: Double, amount: Double = 1) -> CGRect {
         NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), amount: amount)).path(in: frame).boundingRect
     }
 
     @Test func leansTowardsTheMouseOnly() {
         let still = outline(0, 60, amount: 0)
-        let down = outline(0, 60), left = outline(-160, 16), right = outline(160, 16)
+        let down = outline(0, 60)
         #expect(down.maxY > still.maxY + 3 && abs(down.minX - still.minX) < 0.5 && abs(down.maxX - still.maxX) < 0.5)
-        #expect(left.minX < still.minX && abs(left.maxX - still.maxX) < 0.5)
-        #expect(right.maxX > still.maxX && abs(right.minX - still.minX) < 0.5)
+        // Just outside each side, below the corners that flare out at the top.
+        let left = CGPoint(x: 103, y: 18), right = CGPoint(x: 369, y: 18)
+        #expect(path(-160, 16).contains(left) && !path(-160, 16).contains(right))
+        #expect(path(160, 16).contains(right) && !path(160, 16).contains(left))
     }
 
     @Test(arguments: [1.0, 4, 10, 20, 40, 79]) func neverGetsToTheMouse(_ distance: Double) {
@@ -223,6 +228,21 @@ import Testing
 
     @Test func staysStuckToTheScreen() {
         for x in [-150.0, 0, 150] { let shape = outline(x, 2); #expect(shape.minY == 0) }
+    }
+
+    /// It once sprang out and wobbled, which felt harsh.
+    @Test func leansGently() {
+        let m = Motion(view: NSView())
+        m.rest(at: CGSize(width: 272, height: 33.5))
+        var last = 0.0, fastest = 0.0, furthest = 0.0
+        for i in 0..<240 {
+            m.lean(toward: i < 120 ? CGPoint(x: 0, y: 60) : nil)
+            m.advance(by: 1.0 / 120)
+            (fastest, furthest) = (max(fastest, abs(m.reach.value - last)), max(furthest, m.reach.value))
+            last = m.reach.value
+        }
+        // No more than half a point a frame, never past where it's going, and never dented on the way back.
+        #expect(fastest * NotchShape.Reach.most < 0.5 && furthest <= 1.001 && last > -0.001)
     }
 
     @Test func followsAndLetsGo() {

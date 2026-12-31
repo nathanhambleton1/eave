@@ -8,6 +8,8 @@ final class ClipboardList {
     var query = "" { didSet { selection = 0 } }
     var selection = 0
     var copied: UUID?
+    /// When the list was last brought up, which is what "2 minutes ago" is measured from.
+    private(set) var asOf = Date()
 
     var items: [ClipItem] { ClipboardStore.shared.matching(query) }
 
@@ -30,21 +32,38 @@ final class ClipboardList {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { if self.copied == item.id { self.copied = nil } }
     }
 
-    func reset() { query = ""; selection = 0; copied = nil }
+    func reset() { query = ""; selection = 0; copied = nil; asOf = .now }
 }
 
 struct ClipboardView: View {
     @Environment(NotchModel.self) private var model
     @State private var list = ClipboardList.shared
     @FocusState private var typing: Bool
+    /// Whether the search field is a real one yet.
+    @State private var canType = false
+
+    /// The view stays when the panel closes or changes tabs, so it has to be told.
+    private var shown: Bool { model.isOpen && model.tab == .clipboard }
 
     var body: some View {
         let items = list.items
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Text(">").font(Theme.mono(13, .bold)).foregroundStyle(Theme.accent)
-                TextField("", text: $list.query, prompt: Text("Search what you copied").foregroundStyle(Theme.faint))
-                    .textFieldStyle(.plain).font(.system(size: 13)).focused($typing)
+                ZStack(alignment: .leading) {
+                    // A real field is slow to start, and draws itself again and again while the panel moves, so words that look
+                    // the same stand in for it until then. Hidden, it's gone, or it could catch what's typed somewhere else.
+                    if canType {
+                        TextField("", text: $list.query, prompt: Text("Search what you copied").foregroundStyle(Theme.faint))
+                            .textFieldStyle(.plain).font(.system(size: 13)).focused($typing)
+                    } else {
+                        Text("Search what you copied").font(.system(size: 13)).foregroundStyle(Theme.faint)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { startTyping() }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(items.count)").font(Theme.mono(11)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 14)
@@ -64,7 +83,7 @@ struct ClipboardView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                                ClipRow(item: item, selected: i == list.selection, copied: list.copied == item.id)
+                                ClipRow(item: item, selected: i == list.selection, copied: list.copied == item.id, asOf: list.asOf)
                                     .onHover { if $0 { list.selection = i } }
                             }
                         }
@@ -72,6 +91,7 @@ struct ClipboardView: View {
                     }
                     .scrollIndicators(.never)
                     .fadedEdge()
+                    .onChange(of: list.asOf) { if let first = items.first { scroll.scrollTo(first.id, anchor: .top) } }
                     .onChange(of: list.selection) { _, i in
                         if model.byKeyboard, items.indices.contains(i) { scroll.scrollTo(items[i].id) }
                     }
@@ -79,10 +99,19 @@ struct ClipboardView: View {
             }
         }
         .padding(.top, 12)
-        .onAppear {
+        .task(id: shown) {
+            guard shown else { (typing, canType) = (false, false); return }
             list.reset()
-            if model.byKeyboard { DispatchQueue.main.async { typing = true } }
+            // From the keyboard, typing may follow at once.
+            if model.byKeyboard { return startTyping() }
+            try? await Task.sleep(for: .seconds(0.5))
+            if !Task.isCancelled { canType = true }
         }
+    }
+
+    private func startTyping() {
+        canType = true
+        DispatchQueue.main.async { typing = true }
     }
 }
 
@@ -90,6 +119,8 @@ private struct ClipRow: View {
     let item: ClipItem
     let selected: Bool
     let copied: Bool
+    /// Changes when the list is brought up, so that the times are worked out again.
+    let asOf: Date
 
     var body: some View {
         HStack(spacing: 12) {
@@ -98,7 +129,7 @@ private struct ClipRow: View {
                 Text(item.preview).font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
                 HStack(spacing: 6) {
                     if !item.app.isEmpty { Text(item.app) }
-                    Text(item.date, format: .relative(presentation: .named))
+                    Text(item.date.formatted(.relative(presentation: .named)))
                 }
                 .font(.system(size: 11)).foregroundStyle(Theme.dim)
             }

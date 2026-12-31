@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// `Eave --benchmark [nearby home clipboard shelf system settings]` opens and closes the real panel over and over with made-up contents, and prints how smoothly
+/// `Eave --benchmark [nearby switch [keys] home clipboard shelf system settings]` opens and closes the real panel over and over with made-up contents, and prints how smoothly
 /// it went: frames that came late, how long the app kept each one waiting, and the processor time it all took.
 @MainActor
 enum Benchmark {
@@ -18,7 +18,8 @@ enum Benchmark {
             for i in 0..<180 { ClipboardStore.shared.add(ClipItem(kind: .text, text: "Something copied a while ago, number \(i)", app: "Notes", key: "more \(i)")) }
             try? await Task.sleep(for: .seconds(2))
             let wanted = CommandLine.arguments.compactMap(Tab.init)
-            if wanted.isEmpty, !CommandLine.arguments.contains("nearby") {
+            let only = CommandLine.arguments.contains("nearby") || CommandLine.arguments.contains("switch")
+            if wanted.isEmpty, !only {
                 await measure("closed, music playing", seconds: 4, frames: false) {}
                 Music.shared.pauseSample()
                 try? await Task.sleep(for: .seconds(1))
@@ -28,7 +29,21 @@ enum Benchmark {
                 await circle(notch)
             }
             if CommandLine.arguments.contains("nearby") { for _ in 0..<3 { await circle(notch) } }
-            for tab in wanted.isEmpty && !CommandLine.arguments.contains("nearby") ? [Tab.home, .clipboard, .system] : wanted {
+            if wanted.isEmpty && !only || CommandLine.arguments.contains("switch") {
+                // As with a click. From the keyboard, the clipboard also starts a text field.
+                let keys = CommandLine.arguments.contains("keys")
+                notch.open(.home, byKeyboard: keys)
+                try? await Task.sleep(for: .seconds(1))
+                for _ in 0..<5 {
+                    for tab in [Tab.clipboard, .home] {
+                        await measure("switch to \(tab.rawValue)", seconds: 0.6) { notch.open(tab, byKeyboard: keys) }
+                        try? await Task.sleep(for: .seconds(0.4))
+                    }
+                }
+                notch.close()
+                try? await Task.sleep(for: .seconds(1))
+            }
+            for tab in wanted.isEmpty && !only ? [Tab.home, .clipboard, .system] : wanted {
                 // The first time builds things that are kept afterwards, so it's counted by itself.
                 for (name, rounds) in [("first", 1), ("next 5", 5)] {
                     for _ in 0..<rounds {

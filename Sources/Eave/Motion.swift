@@ -111,24 +111,25 @@ final class Motion: NSObject {
     /// The closed notch swells under the mouse, before anything opens.
     func swell(_ size: CGSize, _ on: Bool) {
         guard !reduce else { return }
-        width.go(to: size.width + (on ? 10 : 0), response: 0.24, damping: 0.6)
-        height.go(to: size.height + (on ? 5 : 0), response: 0.22, damping: 0.6)
-        bulge.go(to: on ? 5 : 0, response: 0.24, damping: 0.6)
+        width.go(to: size.width + (on ? 10 : 0), response: 0.30, damping: 0.85)
+        height.go(to: size.height + (on ? 5 : 0), response: 0.30, damping: 0.85)
+        bulge.go(to: on ? 5 : 0, response: 0.30, damping: 0.85)
         start()
     }
 
-    /// Leans towards the mouse, a little behind it, or lets go when there's nowhere to lean.
+    /// Leans towards the mouse, a little behind it, or lets go when there's nowhere to lean. Thick and slow: it
+    /// gathers and sinks back without ever springing.
     func lean(toward point: CGPoint?) {
         guard !reduce else { return }
         if let point {
             // Starting out, it leans straight at the mouse instead of swinging round from wherever it was last.
             if reach.target == 0, abs(reach.value) < 0.05 { reachX.jump(to: point.x); reachY.jump(to: point.y) }
-            reachX.go(to: point.x, response: 0.26, damping: 0.62)
-            reachY.go(to: point.y, response: 0.26, damping: 0.62)
-            reach.go(to: 1, response: 0.34, damping: 0.6)
+            reachX.go(to: point.x, response: 0.44, damping: 1)
+            reachY.go(to: point.y, response: 0.44, damping: 1)
+            reach.go(to: 1, response: 0.65, damping: 1)
         } else {
             guard reach.target != 0 else { return }
-            reach.go(to: 0, response: 0.36, damping: 0.42)
+            reach.go(to: 0, response: 0.55, damping: 1)
         }
         start()
     }

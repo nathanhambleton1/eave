@@ -68,12 +68,12 @@ final class NotchController: NSObject, NSWindowDelegate {
             if !Snapshots.requested { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         }
         let target = model.openSize(for: tab)
-        makeRoom(for: target)
-        withAnimation(.smooth(duration: 0.28 * motion.slowness)) {
-            model.tab = tab
-            model.isOpen = true
-            model.surfaced = true
-        }
+        makeRoom(for: sharesRoom(tab) ? sharedRoom : target)
+        // Not `withAnimation`: that reaches everything that changes, and has every word that's different redrawn for every
+        // frame. What should move says so for itself, in RootView.
+        model.tab = tab
+        model.isOpen = true
+        model.surfaced = true
         if fresh { model.glassy = true; motion.pour(to: target) } else { motion.morph(to: target) }
 
         // Reads a settings file, so not in the middle of the animation.
@@ -96,7 +96,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         model.dropTargeted = false
         model.byKeyboard = false
         makeRoom(for: model.closedSize)
-        withAnimation(.easeOut(duration: 0.12 * motion.slowness)) { model.isOpen = false }
+        model.isOpen = false
         motion.retract(to: model.closedSize)
         listenNearby()
     }
@@ -224,7 +224,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         let inside = rect(for: model.openSize).insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation)
         // A button held since before the mouse left means scrubbing, or dragging something out.
         let busy = incomingDrag || (NSEvent.pressedMouseButtons != 0 && outsideSince == nil)
-        if inside || busy || model.byKeyboard {
+        if inside || busy || model.byKeyboard || Snapshots.requested {
             outsideSince = nil
         } else if let since = outsideSince {
             if Date().timeIntervalSince(since) > 0.25 { close() }
@@ -256,12 +256,18 @@ final class NotchController: NSObject, NSWindowDelegate {
         setWindow(CGSize(width: max(size.width, model.outline.width), height: max(size.height, model.outline.height)), margin: 64)
     }
 
+    /// These keep the window at the tallest one's size, so that going from one to another doesn't resize it: that means
+    /// waiting for the system, right as the glass starts to move. Clicks go through the part that's clear. The shelf
+    /// isn't one of them, so nothing clear is in the way of what's dragged out of it.
+    private func sharesRoom(_ tab: Tab) -> Bool { !incomingDrag && (tab == .home || tab == .clipboard || tab == .system) }
+    private var sharedRoom: CGSize { model.openSize(for: .clipboard) }
+
     private func settle() {
         if model.isOpen {
-            setWindow(model.openSize, margin: 30)
+            if sharesRoom(model.tab) { setWindow(sharedRoom, margin: 64) } else { setWindow(model.openSize, margin: 30) }
             return
         }
-        // Closed: ready for the next time, with everything but home let go.
+        // Closed: ready for the next time, back on home.
         if model.surfaced || model.glassy { instantly { model.glassy = false; model.surfaced = false; model.tab = .home } }
         // Leaning towards the mouse it may have to again at any moment, so it keeps its room.
         if mouse != .near, !hoverPending { goHome() }
