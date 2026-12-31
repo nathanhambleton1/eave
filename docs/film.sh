@@ -1,13 +1,13 @@
 #!/bin/bash
 # Films the README's pictures again, from the real app over a made-up desktop. Takes about three minutes.
 #   docs/film.sh                 all of them
-#   docs/film.sh tour stills     only these: tour, search, shelf, music, stills
+#   docs/film.sh tour stills     only these: tour, reach, search, shelf, music, stills
 # Needs img2webp and cwebp (brew install webp). The windows it films stay behind everything else.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OUT="$HOME/Library/Caches/com.hambleton.eave.build"
-SCENES=("$@"); [ $# -gt 0 ] || SCENES=(tour search shelf music stills)
+SCENES=("$@"); [ $# -gt 0 ] || SCENES=(tour reach search shelf music stills)
 swift build -c release --scratch-path "$OUT/swift"
 
 # Each scene is a process of its own; they'd fight over the stage, so one at a time, encoding as they finish.

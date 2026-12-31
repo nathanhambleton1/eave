@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import Observation
 
 /// What Spotify or Apple Music is playing. Both announce every change, so there is nothing to poll:
@@ -22,6 +23,8 @@ final class Music {
     private(set) var album = ""
     private(set) var duration = 0.0
     private(set) var artwork: NSImage?
+    /// The cover, blurred until only its colors are left.
+    private(set) var glow: NSImage?
     private(set) var shuffling = false
     /// Set while macOS hasn't been told that Eave may control this player.
     private(set) var blocked: Player?
@@ -84,7 +87,14 @@ final class Music {
         isPlaying = false
         title = ""; artist = ""; album = ""; trackID = ""; artworkFor = ""
         artwork = nil
+        glow = nil
         duration = 0
+    }
+
+    /// Only when it's different. The panel asks as it opens, and the answer is nearly always what's already
+    /// showing; setting it anyway would draw everything again halfway through the animation.
+    private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<Music, Value>, _ value: Value) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
     }
 
     // MARK: Asking
@@ -94,10 +104,12 @@ final class Music {
         guard !Snapshots.requested else { return }
         let candidates = ([player].compactMap { $0 } + Player.allCases.filter { $0 != player }).filter(\.isRunning)
         guard let source = candidates.first else { return clear() }
-        switch Scripts.permission(for: source.rawValue) {
-        case .allowed: blocked = nil; ask(source)
-        case .notAsked, .denied: blocked = source
-        case .unknown: break
+        Scripts.shared.permission(for: source.rawValue) { permission in
+            switch permission {
+            case .allowed: self.set(\.blocked, nil); self.ask(source)
+            case .notAsked, .denied: self.set(\.blocked, source)
+            case .unknown: break
+            }
         }
     }
 
@@ -128,20 +140,20 @@ final class Music {
             case .failure(.notAllowed): self.blocked = source
             case .failure: break
             case .success(let list):
-                self.blocked = nil
+                self.set(\.blocked, nil)
                 guard list.numberOfItems >= 9 else {
                     if self.player == source || self.player == nil { self.clear() }
                     return
                 }
                 func text(_ i: Int) -> String { list.atIndex(i)?.stringValue ?? "" }
-                self.player = source
-                self.isPlaying = text(1) == "playing"
-                self.title = text(2)
-                self.artist = text(3)
-                self.album = text(4)
-                self.duration = list.atIndex(5)?.doubleValue ?? 0
+                self.set(\.player, source)
+                self.set(\.isPlaying, text(1) == "playing")
+                self.set(\.title, text(2))
+                self.set(\.artist, text(3))
+                self.set(\.album, text(4))
+                self.set(\.duration, list.atIndex(5)?.doubleValue ?? 0)
                 self.anchor = (list.atIndex(6)?.doubleValue ?? 0, .now)
-                self.shuffling = list.atIndex(7)?.booleanValue ?? false
+                self.set(\.shuffling, list.atIndex(7)?.booleanValue ?? false)
                 self.trackID = text(8)
                 self.loadArtwork(for: text(8), url: text(9), source: source)
             }
@@ -152,19 +164,25 @@ final class Music {
         guard artworkFor != id else { return }
         artworkFor = id
         if source == .spotify {
-            guard let url = URL(string: url), url.scheme == "https" else { artwork = nil; return }
+            guard let url = URL(string: url), url.scheme == "https" else { artwork = nil; glow = nil; return }
             Task {
                 let data = try? await URLSession.shared.data(from: url).0
-                guard self.artworkFor == id else { return }
-                self.artwork = data.flatMap(NSImage.init(data:))
-                if self.artwork == nil { self.artworkFor = "" }
+                await self.show(data, for: id)
+                if self.artworkFor == id, self.artwork == nil { self.artworkFor = "" }
             }
         } else {
             Scripts.shared.run("tell application id \"com.apple.Music\" to return raw data of artwork 1 of current track") { result in
-                guard self.artworkFor == id else { return }
-                self.artwork = (try? result.get()).flatMap { NSImage(data: $0.data) }
+                let data = (try? result.get())?.data
+                Task { await self.show(data, for: id) }
             }
         }
+    }
+
+    private func show(_ data: Data?, for id: String) async {
+        let art = await Task.detached(priority: .userInitiated) { data.flatMap(Artwork.init) }.value
+        guard artworkFor == id else { return }
+        artwork = art?.cover
+        glow = art?.glow
     }
 
     // MARK: Controls
@@ -208,9 +226,41 @@ final class Music {
         title = "Slow Light"; artist = "Paper Satellites"; album = "Ridgelines"
         trackID = "sample"; artworkFor = "sample"
         artwork = cover
+        glow = cover.tiffRepresentation.flatMap(Artwork.init)?.glow
         duration = 243
         anchor = (97, .now)
         blocked = nil
         isPlaying = true
+    }
+
+    func pauseSample() { isPlaying = false }
+    func resumeSample() { isPlaying = true }
+}
+
+/// A cover made ready for the screen once, when the song changes. Players hand over pictures up to 3000 pixels across,
+/// far more than is ever shown, and blurring one again for every frame is work the graphics chip needn't do.
+struct Artwork: @unchecked Sendable {
+    let cover: NSImage
+    let glow: NSImage
+
+    /// The cover's size in the glow, and how far it's blurred, in points.
+    static let glowCover: CGFloat = 150, glowBlur: CGFloat = 34
+    /// Room for the blur to fade out completely.
+    static let glowSize = glowCover + glowBlur * 5
+
+    init?(_ data: Data) {
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 336, kCGImageSourceShouldCacheImmediately: true]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        cover = NSImage(cgImage: small, size: .zero)
+
+        // There's no detail left in it, so a quarter of the pixels look the same.
+        let scale: CGFloat = 0.5, side = Self.glowCover * scale, all = Self.glowSize * scale, margin = (all - side) / 2
+        let picture = CIImage(cgImage: small)
+            .transformed(by: CGAffineTransform(scaleX: side / CGFloat(small.width), y: side / CGFloat(small.height)))
+            .transformed(by: CGAffineTransform(translationX: margin, y: margin))
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: Self.glowBlur * scale])
+        guard let blurred = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false]).createCGImage(picture, from: CGRect(x: 0, y: 0, width: all, height: all)) else { return nil }
+        glow = NSImage(cgImage: blurred, size: NSSize(width: Self.glowSize, height: Self.glowSize))
     }
 }

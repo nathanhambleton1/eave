@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Snapshots.requested {
             NotchController.shared.start()
-            if Showcase.requested { Showcase.run() } else { Snapshots.run() }
+            if Benchmark.requested { Benchmark.run() } else if Showcase.requested { Showcase.run() } else { Snapshots.run() }
             return
         }
         Music.shared.start()

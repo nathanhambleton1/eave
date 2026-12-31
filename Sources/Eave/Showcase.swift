@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// `Eave --showcase <folder> [tour search shelf music stills]` films the README's pictures: the real panel over a made-up
+/// `Eave --showcase <folder> [tour reach search shelf music stills]` films the README's pictures: the real panel over a made-up
 /// desktop, in slow motion, saved as numbered frames with their durations. `docs/film.sh` turns them into animations.
 @MainActor
 enum Showcase {
@@ -32,7 +32,7 @@ enum Showcase {
             Samples.fill()
             AppIndex.shared.refresh()
             try? await Task.sleep(for: .seconds(1.5))
-            for (name, scene) in [("tour", tour), ("search", search), ("shelf", shelf), ("music", music), ("stills", stills)] as [(String, () async -> Void)] where wanted.isEmpty || wanted.contains(name) {
+            for (name, scene) in [("tour", tour), ("reach", reach), ("search", search), ("shelf", shelf), ("music", music), ("stills", stills)] as [(String, () async -> Void)] where wanted.isEmpty || wanted.contains(name) {
                 folder = top.appendingPathComponent(name)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 frames = []
@@ -70,8 +70,9 @@ enum Showcase {
     private static func tour() async {
         cursor = CGPoint(x: 640, y: 330)
         await hold(0.7)
-        await glide(to: middle, seconds: 0.65)
+        await glide(to: CGPoint(x: 560, y: 116), seconds: 0.55)
         notch.motion.slowness = 9
+        await lead(through: [CGPoint(x: 560, y: 116), CGPoint(x: 530, y: 66), middle], seconds: 0.42)
         notch.makeRoom(for: model.closedSize)
         notch.motion.swell(model.closedSize, true)
         await film(0.10)
@@ -163,7 +164,23 @@ enum Showcase {
         props.menus = false
         defer { crop = nil; card = false; props.menus = true }
         try? await Task.sleep(for: .seconds(0.5))
-        await film(1.6)
+        // Once round, so the picture repeats without a jump.
+        await film(8)
+    }
+
+    /// The closed notch leaning towards the mouse as it's led around it.
+    private static func reach() async {
+        crop = CGRect(x: stage.width / 2 - 260, y: 0, width: 520, height: 136)
+        card = true
+        props.menus = false
+        defer { crop = nil; card = false; cursor = nil; props.menus = true }
+        let away = CGPoint(x: 706, y: 122)
+        cursor = away
+        try? await Task.sleep(for: .seconds(0.5))
+        notch.motion.slowness = 3
+        await lead(through: [away, CGPoint(x: 662, y: 62), CGPoint(x: 600, y: 56), CGPoint(x: 500, y: 60), CGPoint(x: 410, y: 56), CGPoint(x: 346, y: 48), CGPoint(x: 332, y: 20),
+                             CGPoint(x: 318, y: 60), CGPoint(x: 400, y: 122), CGPoint(x: 560, y: 128), away], seconds: 4.6)
+        notch.motion.slowness = 1
     }
 
     private static func stills() async {
@@ -215,6 +232,27 @@ enum Showcase {
             last = spent
             if spent >= seconds { return }
         }
+    }
+
+    /// Films while the cursor goes smoothly through some places, with the notch feeling it as it would a real mouse.
+    private static func lead(through places: [CGPoint], seconds: Double) async {
+        let start = Date(), slowness = notch.motion.slowness
+        let mouse = Task {
+            while !Task.isCancelled {
+                let t = min(Date().timeIntervalSince(start) / slowness / seconds, 1), eased = t * t * (3 - 2 * t)
+                let along = eased * Double(places.count - 1), i = min(Int(along), places.count - 2), u = along - Double(i)
+                let a = places[max(i - 1, 0)], b = places[i], c = places[i + 1], d = places[min(i + 2, places.count - 1)]
+                func curve(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+                    0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u)
+                }
+                let point = CGPoint(x: curve(a.x, b.x, c.x, d.x), y: curve(a.y, b.y, c.y, d.y))
+                cursor = point
+                notch.mouseMoved(to: NSPoint(x: backdrop.frame.minX + point.x, y: backdrop.frame.maxY - point.y))
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+        }
+        await film(seconds)
+        mouse.cancel()
     }
 
     /// One picture, shown for a while. Waits for everything to stop first.

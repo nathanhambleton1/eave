@@ -23,10 +23,47 @@ final class NotchPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Holds the SwiftUI content. Notices the mouse arriving, and takes anything dropped on it.
+/// Notices the mouse near the closed notch. It can't be seen and clicks go straight through it, but macOS still says
+/// when the mouse moves over it. So nothing has to watch the mouse while it's anywhere else.
+final class NearbyPanel: NSPanel {
+    var onMove: () -> Void = {} { didSet { (contentView as? Feeler)?.onMove = onMove } }
+
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        ignoresMouseEvents = true
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        hidesOnDeactivate = false
+        animationBehavior = .none
+        isReleasedWhenClosed = false
+        contentView = Feeler(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    private final class Feeler: NSView {
+        var onMove: () -> Void = {}
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .enabledDuringMouseDrag, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+        override func mouseEntered(with event: NSEvent) { onMove() }
+        override func mouseMoved(with event: NSEvent) { onMove() }
+        override func mouseExited(with event: NSEvent) { onMove() }
+    }
+}
+
+/// Holds the SwiftUI content, and takes anything dropped on it.
 final class NotchContainer: NSView {
-    var onEnter: () -> Void = {}
-    var onExit: () -> Void = {}
     var onDragEnter: () -> Void = {}
     var onDragExit: () -> Void = {}
     var onDrop: (NSPasteboard) -> Bool = { _ in false }
@@ -55,13 +92,9 @@ final class NotchContainer: NSView {
         autoresizesSubviews = false
         let promises = NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
         registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff] + promises)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    override func mouseEntered(with event: NSEvent) { onEnter() }
-    override func mouseExited(with event: NSEvent) { onExit() }
 
     /// Things dragged out of Eave shouldn't land back on it.
     private func isOwn(_ info: NSDraggingInfo) -> Bool { info.draggingSource != nil }

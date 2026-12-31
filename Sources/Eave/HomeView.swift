@@ -18,8 +18,8 @@ private struct MusicCard: View {
             Cover(image: music.artwork, size: 112, corner: 14)
                 .background {
                     // The cover's own colors, lighting the glass around it.
-                    if let art = music.artwork {
-                        Image(nsImage: art).resizable().frame(width: 150, height: 150).blur(radius: 34).opacity(0.55)
+                    if let glow = music.glow {
+                        Image(nsImage: glow).resizable().frame(width: Artwork.glowSize, height: Artwork.glowSize).opacity(0.55)
                     }
                 }
                 .onTapGesture { if let player = music.player { music.open(player) } }
@@ -99,11 +99,13 @@ private struct PlayButton: View {
 
 /// How far into the song it is. Click or drag to move through it.
 private struct Scrubber: View {
+    @Environment(NotchModel.self) private var model
     @State private var dragging: Double?
 
     var body: some View {
         let music = Music.shared
-        TimelineView(.periodic(from: .now, by: music.isPlaying && dragging == nil ? 0.5 : 60)) { context in
+        // Only while it can be seen: home stays built when the panel is closed.
+        TimelineView(.periodic(from: .now, by: music.isPlaying && dragging == nil && model.isOpen ? 0.5 : 3600)) { context in
             let position = dragging.map { $0 * music.duration } ?? music.position(at: context.date)
             HStack(spacing: 10) {
                 Text(Format.clock(position))

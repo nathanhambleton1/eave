@@ -50,6 +50,8 @@ struct Spring {
 final class Motion: NSObject {
     var width = Spring(0), height = Spring(0), flare = Spring(NotchModel.closedFlare), corner = Spring(NotchModel.closedCorner)
     var bulge = Spring(0), ink = Spring(1), glint = Spring(0)
+    /// Where the closed notch is leaning, from the middle of its top edge, and how much.
+    var reachX = Spring(0), reachY = Spring(0), reach = Spring(0)
     /// Called once everything has come to rest.
     var onRest: () -> Void = {}
     /// 1 except while being filmed, when time runs slower so each frame can be looked at.
@@ -76,6 +78,7 @@ final class Motion: NSObject {
         flare.velocity = 260
         glint.jump(to: 0)
         glint.go(to: 1, response: 1.0, damping: 1, after: 0.12)
+        reach.go(to: 0, response: 0.16, damping: 1)
         start()
     }
 
@@ -114,6 +117,22 @@ final class Motion: NSObject {
         start()
     }
 
+    /// Leans towards the mouse, a little behind it, or lets go when there's nowhere to lean.
+    func lean(toward point: CGPoint?) {
+        guard !reduce else { return }
+        if let point {
+            // Starting out, it leans straight at the mouse instead of swinging round from wherever it was last.
+            if reach.target == 0, abs(reach.value) < 0.05 { reachX.jump(to: point.x); reachY.jump(to: point.y) }
+            reachX.go(to: point.x, response: 0.26, damping: 0.62)
+            reachY.go(to: point.y, response: 0.26, damping: 0.62)
+            reach.go(to: 1, response: 0.34, damping: 0.6)
+        } else {
+            guard reach.target != 0 else { return }
+            reach.go(to: 0, response: 0.36, damping: 0.42)
+        }
+        start()
+    }
+
     func widen(to width: Double) {
         self.width.go(to: width, response: reduce ? 0.15 : 0.42, damping: reduce ? 1 : 0.74)
         start()
@@ -126,6 +145,7 @@ final class Motion: NSObject {
         corner.go(to: open ? NotchModel.openCorner : NotchModel.closedCorner, response: 0.16, damping: 1)
         flare.go(to: open ? NotchModel.openFlare : NotchModel.closedFlare, response: 0.16, damping: 1)
         ink.go(to: open ? 0 : 1, response: 0.16, damping: 1)
+        reach.jump(to: 0)
         bulge.jump(to: 0)
         glint.jump(to: 0)
         start()
@@ -149,14 +169,14 @@ final class Motion: NSObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         // A stall, such as waking from sleep, shouldn't make the panel leap.
-        let passed = last == 0 ? 1.0 / 120 : min(link.targetTimestamp - last, 1.0 / 20)
+        let passed = last == 0 ? 1.0 / 120 : min(link.targetTimestamp - last, 1.0 / 30)
         last = link.targetTimestamp
         advance(by: passed / slowness)
         publish()
         if isResting {
             link.invalidate()
             self.link = nil
-            for part in [\Motion.width, \.height, \.flare, \.corner, \.bulge, \.ink, \.glint] { self[keyPath: part].jump(to: self[keyPath: part].target) }
+            for part in [\Motion.width, \.height, \.flare, \.corner, \.bulge, \.ink, \.glint, \.reachX, \.reachY, \.reach] { self[keyPath: part].jump(to: self[keyPath: part].target) }
             publish()
             onRest()
         }
@@ -165,21 +185,20 @@ final class Motion: NSObject {
     func advance(by time: Double) {
         width.step(time); height.step(time); flare.step(time); corner.step(time)
         bulge.step(time); ink.step(time); glint.step(time)
+        reachX.step(time); reachY.step(time); reach.step(time)
     }
 
     var isResting: Bool {
         width.isResting(within: 0.25) && height.isResting(within: 0.25) && flare.isResting(within: 0.1) && corner.isResting(within: 0.1)
             && bulge.isResting(within: 0.15) && ink.isResting(within: 0.004) && glint.isResting(within: 0.01)
+            && reach.isResting(within: 0.01) && (reach.target == 0 || reachX.isResting(within: 0.4) && reachY.isResting(within: 0.4))
     }
 
     private func publish() {
-        let model = NotchModel.shared
-        model.width = width.value
-        model.height = height.value
-        model.flare = flare.value
-        model.corner = corner.value
-        model.bulge = bulge.value
-        model.ink = min(max(ink.value, 0), 1)
-        model.glint = min(max(glint.value, 0), 1)
+        let outline = NotchModel.Outline(
+            width: width.value, height: height.value, flare: flare.value, corner: corner.value, bulge: bulge.value,
+            reach: .init(toward: CGPoint(x: reachX.value, y: reachY.value), amount: reach.value),
+            ink: min(max(ink.value, 0), 1), glint: min(max(glint.value, 0), 1))
+        if NotchModel.shared.outline != outline { NotchModel.shared.outline = outline }
     }
 }

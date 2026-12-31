@@ -195,6 +195,51 @@ import Testing
     }
 }
 
+/// The closed notch leaning towards the mouse.
+@MainActor @Suite struct ReachTests {
+    private let frame = CGRect(x: 100, y: 0, width: 272, height: 33.5)
+
+    private func outline(_ x: Double, _ y: Double, amount: Double = 1) -> CGRect {
+        NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), amount: amount)).path(in: frame).boundingRect
+    }
+
+    @Test func leansTowardsTheMouseOnly() {
+        let still = outline(0, 60, amount: 0)
+        let down = outline(0, 60), left = outline(-160, 16), right = outline(160, 16)
+        #expect(down.maxY > still.maxY + 3 && abs(down.minX - still.minX) < 0.5 && abs(down.maxX - still.maxX) < 0.5)
+        #expect(left.minX < still.minX && abs(left.maxX - still.maxX) < 0.5)
+        #expect(right.maxX > still.maxX && abs(right.minX - still.minX) < 0.5)
+    }
+
+    @Test(arguments: [1.0, 4, 10, 20, 40, 79]) func neverGetsToTheMouse(_ distance: Double) {
+        let bottom = outline(0, 33.5 + distance).maxY
+        #expect(bottom < 33.5 + distance && bottom <= 33.5 + NotchShape.Reach.most && bottom >= 33.4)
+    }
+
+    @Test func farAwayOrInsideNothingHappens() {
+        let still = outline(0, 0, amount: 0)
+        for (x, y) in [(0.0, 33.5 + 81), (-300, 20), (0, 15)] { #expect(abs(outline(x, y).maxY - still.maxY) < 0.01) }
+    }
+
+    @Test func staysStuckToTheScreen() {
+        for x in [-150.0, 0, 150] { let shape = outline(x, 2); #expect(shape.minY == 0) }
+    }
+
+    @Test func followsAndLetsGo() {
+        let m = Motion(view: NSView())
+        m.rest(at: CGSize(width: 272, height: 33.5))
+        m.lean(toward: CGPoint(x: 20, y: 60))
+        #expect(m.reachX.value == 20)  // straight at the mouse, not swinging in from somewhere else
+        for x in 20...60 { m.lean(toward: CGPoint(x: x, y: 60)); m.advance(by: 1.0 / 120) }
+        #expect(m.reachX.value < 60)  // a little behind
+        for _ in 0..<180 { m.advance(by: 1.0 / 120) }
+        #expect(m.isResting && abs(m.reachX.value - 60) < 0.5)
+        m.lean(toward: nil)
+        for _ in 0..<240 { m.advance(by: 1.0 / 120) }
+        #expect(m.isResting && abs(m.reach.value) < 0.01)
+    }
+}
+
 /// The panel once drifted sideways, and under the notch, whenever its window changed size.
 @MainActor @Suite struct CenteringTests {
     @Test func contentStaysInTheMiddle() {

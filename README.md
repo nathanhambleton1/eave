@@ -16,7 +16,7 @@ Then it's a notch again.
 
 [**Install**](#install) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [Keys](#keys) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [Build it](#build-it-yourself)
 
-<img src="docs/tour.webp" width="100%" alt="The mouse reaches the notch and a glass panel pours out of it, then moves through home, clipboard, shelf and system before going back in.">
+<img src="docs/tour.webp" width="100%" alt="The notch leans towards the mouse, and when they touch a glass panel pours out of it, then moves through home, clipboard, shelf and system before going back in.">
 
 </div>
 
@@ -49,6 +49,12 @@ Until then it's **⌥space**, so the two never open together. The same goes for 
 
 ## What it does
 
+### A notch that notices you
+
+Bring the mouse close and the notch leans out to meet it, like slime, and follows it around. It opens when you touch it, not before.
+
+<div align="center"><img src="docs/reach.webp" width="520" alt="The mouse circles the closed notch, and the nearest part of the notch's edge stretches towards it and follows along."></div>
+
 ### Search, from anywhere
 
 Press **⌘space** (or ⌥space, [while something else has it](#install)). Apps, files, System Settings pages, sums, conversions, web addresses, and commands such as *lock*, *sleep*, *dark mode* and *quit safari*.
@@ -78,9 +84,9 @@ Drag files, pictures, links or text onto the notch to put them down for a moment
 </tr>
 </table>
 
-While something plays, the closed notch shows its cover on one side and moving bars on the other.
+While something plays, the closed notch shows its cover on one side and dancing bars on the other.
 
-<div align="center"><img src="docs/music.webp" width="520" alt="The closed notch with an album cover on the left and moving bars on the right"></div>
+<div align="center"><img src="docs/music.webp" width="520" alt="The closed notch with an album cover on the left and dancing bars on the right"></div>
 
 **Music needs one OK from you.** The first time, open the panel and click *allow*, then agree when macOS asks. It asks again after an update.
 
@@ -99,9 +105,19 @@ Links work too, from Shortcuts or anywhere else: `eave://clipboard`, or `home`, 
 
 ## Light on your Mac
 
-Closed, Eave does next to nothing. Its window is only as big as the notch, macOS says when the mouse arrives, players announce
-their own song changes, and readings are only taken while they're on screen. The one thing that repeats is checking whether
-something was copied, because macOS has no notice for that.
+Closed, Eave does next to nothing, music or no music: about 0.05% of one processor core on an M2 MacBook Air. macOS says when
+the mouse comes near, players announce their own song changes, the bars are run by the system's own animation engine, and
+readings are only taken while they're on screen. The one thing that repeats is checking whether something was copied, because
+macOS has no notice for that, and even that slows down while you're away.
+
+Opening and closing are drawn by the graphics chip, and anything slow is asked for in the background, so nothing holds up the
+animation. You can measure it on your own Mac:
+
+```bash
+/Applications/Eave.app/Contents/MacOS/Eave --benchmark
+```
+
+It opens and closes the panel by itself for a minute, with made-up contents, then prints how many frames came late.
 
 ## Privacy
 
@@ -141,10 +157,11 @@ docs/film.sh
 | Where | What |
 | --- | --- |
 | [`Motion.swift`](Sources/Eave/Motion.swift) | The springs that make the glass pour |
-| [`NotchShape.swift`](Sources/Eave/NotchShape.swift) | The outline, and the drop hanging from it |
+| [`NotchShape.swift`](Sources/Eave/NotchShape.swift) | The outline, the drop hanging from it, and how it leans towards the mouse |
 | [`NotchController.swift`](Sources/Eave/NotchController.swift) | When it opens and closes |
 | [`Search/`](Sources/Eave/Search) | The launcher |
 | [`Showcase.swift`](Sources/Eave/Showcase.swift) | The film crew |
+| [`Benchmark.swift`](Sources/Eave/Benchmark.swift) | The stopwatch |
 
 Something not working? `/Applications/Eave.app/Contents/MacOS/Eave --status` says what macOS is allowing, and
 [issues](https://github.com/nathanhambleton1/eave/issues) are open.

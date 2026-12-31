@@ -22,9 +22,8 @@ final class SystemStats {
     var memory: Double { memoryUsed / memoryTotal }
 
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var lastTicks: [UInt32]?
-    @ObservationIgnored private var lastNet: (down: UInt64, up: UInt64, at: TimeInterval)?
     @ObservationIgnored private var round = 0
+    @ObservationIgnored private let kernel = KernelSampler()
     @ObservationIgnored private let processes = ProcessSampler()
 
     func run(_ on: Bool) {
@@ -33,14 +32,13 @@ final class SystemStats {
             timer = nil
             return
         }
-        guard timer == nil, !Snapshots.requested else { return }
+        guard timer == nil, !Snapshots.requested || Benchmark.requested else { return }
         // Rates need two readings: take one now and the next soon after.
-        lastTicks = nil
-        lastNet = nil
         round = 0
+        kernel.reset()
         processes.reset()
         sample()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if self.timer != nil { self.sample() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if self.timer != nil { self.sample() } }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { SystemStats.shared.sample() } }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
@@ -48,14 +46,15 @@ final class SystemStats {
     }
 
     private func sample() {
-        sampleCPU()
-        gpu = Self.gpuLoad() ?? 0
-        memoryUsed = Self.usedMemory() ?? memoryUsed
-        sampleNetwork()
-        if round % 10 == 0 {
-            battery = Self.readBattery()
-            let home = URL(fileURLWithPath: NSHomeDirectory())
-            diskFree = Double((try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? 0)
+        kernel.sample(everything: round % 10 == 0) { new in
+            let stats = SystemStats.shared
+            // The panel may have closed in the meantime.
+            guard stats.timer != nil else { return }
+            stats.cpu = new.cpu ?? stats.cpu
+            stats.gpu = new.gpu ?? 0
+            stats.memoryUsed = new.memoryUsed ?? stats.memoryUsed
+            if let net = new.net { (stats.down, stats.up) = net }
+            if let slow = new.slow { (stats.battery, stats.diskFree) = slow }
         }
         // Listing every process costs more than the rest together, so only when the list is showing.
         if NotchModel.shared.tab == .system || round == 0, round < 2 || round % 2 == 0 {
@@ -75,21 +74,52 @@ final class SystemStats {
             return AppUsage(id: path, name: $0.0, cpu: $0.1, memory: $0.2 * 1_073_741_824, isApp: true)
         }
     }
+}
 
-    private func sampleCPU() {
+/// Everything but the list of apps. Works on its own queue: asking the graphics driver and the disk can take
+/// longer than a frame, and the first reading is taken just as the panel starts to open.
+private final class KernelSampler: @unchecked Sendable {
+    struct Reading: Sendable {
+        var cpu: Double?, gpu: Double?, memoryUsed: Double?
+        var net: (down: Double, up: Double)?
+        /// Changes slowly, so it isn't in every reading.
+        var slow: (battery: (percent: Int, charging: Bool)?, diskFree: Double)?
+    }
+
+    private let queue = DispatchQueue(label: "eave.kernel", qos: .userInitiated)
+    private var lastTicks: [UInt32]?
+    private var lastNet: (down: UInt64, up: UInt64, at: TimeInterval)?
+
+    func reset() {
+        queue.async { self.lastTicks = nil; self.lastNet = nil }
+    }
+
+    func sample(everything: Bool, _ done: @escaping @MainActor (Reading) -> Void) {
+        queue.async {
+            var new = Reading(cpu: self.cpuLoad(), gpu: Self.gpuLoad(), memoryUsed: Self.usedMemory(), net: self.networkRate())
+            if everything {
+                let home = URL(fileURLWithPath: NSHomeDirectory())
+                let free = (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+                new.slow = (Self.readBattery(), Double(free ?? 0))
+            }
+            let reading = new
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(reading) } }
+        }
+    }
+
+    private func cpuLoad() -> Double? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
         }
-        guard result == KERN_SUCCESS else { return }
+        guard result == KERN_SUCCESS else { return nil }
         let ticks = [info.cpu_ticks.0, info.cpu_ticks.1, info.cpu_ticks.2, info.cpu_ticks.3]  // user, system, idle, nice
-        if let last = lastTicks {
-            let delta = zip(ticks, last).map { Double($0 &- $1) }
-            let total = delta.reduce(0, +)
-            if total > 0 { cpu = 1 - delta[2] / total }
-        }
-        lastTicks = ticks
+        defer { lastTicks = ticks }
+        guard let last = lastTicks else { return nil }
+        let delta = zip(ticks, last).map { Double($0 &- $1) }
+        let total = delta.reduce(0, +)
+        return total > 0 ? 1 - delta[2] / total : nil
     }
 
     private static func gpuLoad() -> Double? {
@@ -117,15 +147,14 @@ final class SystemStats {
         return (app + Double(vm.wire_count) + Double(vm.compressor_page_count)) * Double(getpagesize())
     }
 
-    private func sampleNetwork() {
-        guard let total = Self.networkBytes() else { return }
+    private func networkRate() -> (down: Double, up: Double)? {
+        guard let total = Self.networkBytes() else { return nil }
         let now = ProcessInfo.processInfo.systemUptime
-        if let last = lastNet, now > last.at {
-            // An interface that disappears takes its count with it, so the total can go down.
-            down = total.down >= last.down ? Double(total.down - last.down) / (now - last.at) : 0
-            up = total.up >= last.up ? Double(total.up - last.up) / (now - last.at) : 0
-        }
-        lastNet = (total.down, total.up, now)
+        defer { lastNet = (total.down, total.up, now) }
+        guard let last = lastNet, now > last.at else { return nil }
+        // An interface that disappears takes its count with it, so the total can go down.
+        return (total.down >= last.down ? Double(total.down - last.down) / (now - last.at) : 0,
+                total.up >= last.up ? Double(total.up - last.up) / (now - last.at) : 0)
     }
 
     /// Wi-Fi and Ethernet only. A VPN's traffic goes through these too, so counting its own interface would double it.

@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 BUNDLE_ID="com.hambleton.eave"
-VERSION="1.0"
+VERSION="1.1"
 MODE="${1:-}"
 OUT="$HOME/Library/Caches/com.hambleton.eave.build"
 APP="$OUT/Eave.app"

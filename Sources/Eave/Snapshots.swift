@@ -5,7 +5,7 @@ import SwiftUI
 /// opening frame by frame, over a made-up desktop. It only ever captures Eave's own two windows, so it needs no screen recording permission.
 @MainActor
 enum Snapshots {
-    nonisolated static var requested: Bool { CommandLine.arguments.contains("--snapshots") || Showcase.requested }
+    nonisolated static var requested: Bool { CommandLine.arguments.contains("--snapshots") || Showcase.requested || Benchmark.requested }
 
     private static var backdrop: NSWindow?
     private static var folder = URL(fileURLWithPath: ".")
@@ -23,6 +23,14 @@ enum Snapshots {
                 try? await Task.sleep(for: .seconds(0.8))
                 if !light {
                     capture("closed")
+                    let notch = NotchController.shared, spot = notch.rect(for: NotchModel.shared.closedSize)
+                    for (name, x, y) in [("left", spot.minX - 22, spot.midY - 4), ("corner", spot.minX - 8, spot.minY - 22), ("below", spot.midX + 30, spot.minY - 24), ("right", spot.maxX + 30, spot.minY - 12)] {
+                        notch.mouseMoved(to: NSPoint(x: x, y: y))
+                        try? await Task.sleep(for: .seconds(0.7))
+                        capture("reach-\(name)")
+                    }
+                    notch.mouseMoved(to: .zero)
+                    try? await Task.sleep(for: .seconds(0.8))
                     // A sixth of the speed, because taking a picture is slower than a frame.
                     NotchController.shared.motion.slowness = 6
                     NotchController.shared.open(.home, byKeyboard: true)

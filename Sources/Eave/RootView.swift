@@ -4,44 +4,60 @@ struct RootView: View {
     @Environment(NotchModel.self) private var model
 
     var body: some View {
-        let shape = NotchShape(flare: model.flare, corner: model.corner, bulge: model.bulge)
+        let now = model.outline
+        let shape = NotchShape(flare: now.flare, corner: now.corner, bulge: now.bulge, reach: now.reach)
+        // What's inside never moves; the outline is a window that opens over it. Laying the contents out again in the
+        // outline's new size for every frame would be most of the work of opening.
+        let opening = Hanging(shape: shape, size: CGSize(width: max(now.width, 1), height: max(now.height, 1)))
         let slowness = NotchController.shared.motion.slowness
         ZStack(alignment: .top) {
             if model.glassy {
-                Color.clear.glassEffect(.regular.tint(.black.opacity(0.18)), in: shape)
-                InkCloud(notch: model.notch).clipShape(shape)
-                Rim(shape: shape, glint: model.glint).opacity(1 - model.ink)
+                ZStack {
+                    Color.clear.glassEffect(.regular.tint(.black.opacity(0.18)), in: shape)
+                    InkCloud(notch: model.notch).clipShape(shape)
+                    Rim(shape: shape, glint: now.glint).opacity(1 - now.ink)
+                }
+                .frame(width: opening.size.width, height: opening.size.height)
             }
-            shape.fill(.black).opacity(model.hasNotch || model.glassy ? model.ink : 0)
+            opening.fill(.black).opacity(model.hasNotch || model.glassy ? now.ink : 0)
                 .onTapGesture { if !model.isOpen { NotchController.shared.open(.home) } }
 
             MusicWings()
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .frame(width: model.width, height: model.height)
                 .opacity(model.isOpen ? 0 : 1)
                 .animation(.easeOut(duration: model.isOpen ? 0.08 : 0.2).delay(model.isOpen ? 0 : 0.16 * slowness), value: model.isOpen)
-                .clipShape(shape)
+                .clipShape(opening)
 
-            // The outline clips from outside the condition: a view on its way out no longer hears about changes,
-            // so clipping itself it would keep its old size and show outside the shrinking glass.
-            ZStack(alignment: .top) {
-                if model.isOpen {
-                    OpenPanel()
-                        .frame(width: NotchModel.openWidth)
-                        .transition(.asymmetric(
-                            insertion: .modifier(active: Surfacing(amount: 1), identity: Surfacing(amount: 0)).animation(.smooth(duration: 0.32 * slowness).delay(0.10 * slowness)),
-                            removal: .opacity.animation(.easeOut(duration: 0.10 * slowness))))
+            // Always here, on home, even while closed: building it takes longer than a frame, which is no way to start
+            // an animation. Hidden, nothing in it changes, so it costs nothing to keep.
+            OpenPanel()
+                .frame(width: NotchModel.openWidth)
+                .animation(model.surfaced ? .smooth(duration: 0.32 * slowness).delay(0.10 * slowness) : nil) {
+                    $0.modifier(Surfacing(amount: model.surfaced ? 0 : 1, fades: false))
                 }
-            }
-            .frame(width: max(model.width, 1), height: max(model.height, 1), alignment: .top)
-            .clipShape(shape)
+                .animation(model.isOpen ? .smooth(duration: 0.32 * slowness).delay(0.10 * slowness) : .easeOut(duration: 0.10 * slowness)) {
+                    $0.opacity(model.isOpen ? 1 : 0)
+                }
+                .allowsHitTesting(model.isOpen)
+                .accessibilityHidden(!model.isOpen)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipShape(opening)
         }
-        .frame(width: max(model.width, 1), height: max(model.height, 1))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The outline at its own size, hanging from the top middle of whatever it's given.
+private struct Hanging: Shape {
+    let shape: NotchShape
+    let size: CGSize
+
+    func path(in r: CGRect) -> Path {
+        shape.path(in: CGRect(x: r.midX - size.width / 2, y: r.minY, width: size.width, height: size.height))
     }
 }
 
@@ -50,73 +66,156 @@ private struct Surfacing: ViewModifier {
     var amount: Double
     /// How far it travels and blurs. It always fades all the way: whatever is left when a transition ends vanishes in one frame.
     var depth = 1.0
+    var fades = true
 
     func body(content: Content) -> some View {
         content
             .blur(radius: amount * depth * 14)
             .scaleEffect(1 - amount * depth * 0.08, anchor: .top)
             .offset(y: amount * depth * -18)
-            .opacity(1 - amount)
+            .opacity(fades ? 1 - amount : 1)
     }
 }
 
 /// The notch's black, bleeding out into the glass around it and thinning as it goes.
-private struct InkCloud: View {
+///
+/// Two gradient layers, which the graphics chip paints at whatever size they are. Drawn by the app instead, they had
+/// to be painted again for every frame of the panel opening, and that took longer than everything else put together.
+private struct InkCloud: NSViewRepresentable {
     let notch: CGSize
 
-    var body: some View {
-        ZStack(alignment: .top) {
+    func makeNSView(context: Context) -> InkView { InkView(notch: notch) }
+    func updateNSView(_ view: InkView, context: Context) { view.notch = notch }
+
+    final class InkView: NSView {
+        var notch: CGSize { didSet { if notch != oldValue { needsLayout = true } } }
+        private let shade = CAGradientLayer(), cloud = CAGradientLayer()
+
+        init(notch: CGSize) {
+            self.notch = notch
+            super.init(frame: .zero)
+            wantsLayer = true
+            layerContentsRedrawPolicy = .never
+            func black(_ opacity: CGFloat) -> CGColor { CGColor(gray: 0, alpha: opacity) }
             // Keeps text readable over a white page, whatever the glass picks up.
-            LinearGradient(colors: [.black.opacity(0.44), .black.opacity(0.32)], startPoint: .top, endPoint: .bottom)
-            Canvas { context, size in
-                // A circle of ink squashed flat, so it spreads along the top further than it runs down.
-                let reach = max(size.width * 0.60, notch.width), squash = min(size.height * 0.85, 150) / reach
-                context.scaleBy(x: 1, y: squash)
-                let center = CGPoint(x: size.width / 2, y: 0)
-                let edge = min(notch.width / 2 / reach, 0.6)
-                context.fill(Path(ellipseIn: CGRect(x: center.x - reach, y: -reach, width: reach * 2, height: reach * 2)),
-                             with: .radialGradient(Gradient(stops: [
-                                .init(color: .black, location: 0), .init(color: .black.opacity(0.88), location: edge),
-                                .init(color: .black.opacity(0.5), location: edge + (1 - edge) * 0.35),
-                                .init(color: .black.opacity(0.16), location: edge + (1 - edge) * 0.7), .init(color: .clear, location: 1),
-                             ]), center: center, startRadius: 0, endRadius: reach))
-            }
+            shade.colors = [black(0.44), black(0.32)]
+            shade.startPoint = CGPoint(x: 0.5, y: 0)
+            shade.endPoint = CGPoint(x: 0.5, y: 1)
+            cloud.type = .radial
+            cloud.colors = [black(1), black(0.88), black(0.5), black(0.16), black(0)]
+            cloud.startPoint = CGPoint(x: 0.5, y: 0)
+            layer?.addSublayer(shade)
+            layer?.addSublayer(cloud)
         }
-        .allowsHitTesting(false)
+
+        required init?(coder: NSCoder) { fatalError() }
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            let size = bounds.size
+            guard size.width > 1, size.height > 1 else { return }
+            // A circle of ink squashed flat, so it spreads along the top further than it runs down.
+            let reach = max(size.width * 0.60, notch.width), edge = min(notch.width / 2 / reach, 0.6)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shade.frame = bounds
+            cloud.frame = bounds
+            cloud.endPoint = CGPoint(x: 0.5 + reach / size.width, y: min(size.height * 0.85, 150) / size.height)
+            cloud.locations = [0, edge, edge + (1 - edge) * 0.35, edge + (1 - edge) * 0.7, 1].map { NSNumber(value: Double($0)) }
+            CATransaction.commit()
+        }
     }
 }
 
 /// Light on the edge of the glass, and one glint that runs from the notch down both sides as it opens.
-private struct Rim: View {
+///
+/// Gradient layers seen through an outline, for the same reason as the ink: a gradient stroke drawn by the app
+/// repaints the whole panel for every frame.
+private struct Rim: NSViewRepresentable {
     let shape: NotchShape
     var glint: Double
 
-    var body: some View {
-        ZStack {
-            shape.stroke(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.16), location: 0.35),
-                                                .init(color: .white.opacity(0.55), location: 1)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            if glint > 0, glint < 1 {
-                shape.stroke(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing), lineWidth: 2)
-                    .blur(radius: 1.5)
-                    .opacity(1 - glint * glint)
-                    .blendMode(.plusLighter)
+    func makeNSView(context: Context) -> RimView { RimView() }
+    func updateNSView(_ view: RimView, context: Context) { view.show(shape, glint) }
+
+    final class RimView: NSView {
+        private let rim = CAGradientLayer(), rimLine = CAShapeLayer()
+        private let shine = CAGradientLayer(), shineLine = CAShapeLayer(), haze = CAGradientLayer(), hazeLine = CAShapeLayer()
+        private var shape = NotchShape(flare: 0, corner: 0), glint = 0.0
+        /// The outline sags, swings and flares past its frame.
+        private static let room: CGFloat = 80
+
+        init() {
+            super.init(frame: .zero)
+            wantsLayer = true
+            layerContentsRedrawPolicy = .never
+            rim.colors = [0, 0.16, 0.55].map { CGColor(gray: 1, alpha: $0) }
+            rim.startPoint = CGPoint(x: 0.5, y: 0)
+            rim.endPoint = CGPoint(x: 0.5, y: 1)
+            let accent = NSColor(Theme.accent)
+            let clear = accent.withAlphaComponent(0).cgColor
+            shine.colors = [clear, CGColor(gray: 1, alpha: 0.75), clear, clear, CGColor(gray: 1, alpha: 0.75), clear]
+            // Wide and faint around thin and bright passes for a blur, and costs nothing.
+            let soft = accent.withAlphaComponent(0.28).cgColor
+            haze.colors = [clear, soft, clear, clear, soft, clear]
+            for (light, line, width) in [(rim, rimLine, 1.0), (haze, hazeLine, 5.0), (shine, shineLine, 2.0)] {
+                line.fillColor = nil
+                line.strokeColor = .black
+                line.lineWidth = width
+                light.mask = line
+                layer?.addSublayer(light)
+            }
+            for light in [shine, haze] {
+                light.startPoint = CGPoint(x: 0, y: 0.5)
+                light.endPoint = CGPoint(x: 1, y: 0.5)
             }
         }
-        .allowsHitTesting(false)
-    }
 
-    /// Two bright spots leaving the middle for the edges.
-    private var stops: [Gradient.Stop] {
-        let spread = glint * 0.5, w = 0.09
-        let spots = [0.5 - spread, 0.5 + spread]
-        var stops: [Gradient.Stop] = []
-        for (i, spot) in spots.enumerated() {
-            let color = Theme.accent
-            let low = i == 0 ? 0.0 : 0.5, high = i == 0 ? 0.5 : 1.0
-            func at(_ x: Double) -> CGFloat { min(max(x, low), high) }
-            stops += [.init(color: color.opacity(0), location: at(spot - w)), .init(color: .white, location: at(spot)), .init(color: color.opacity(0), location: at(spot + w))]
+        required init?(coder: NSCoder) { fatalError() }
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func show(_ shape: NotchShape, _ glint: Double) {
+            guard shape != self.shape || glint != self.glint else { return }
+            self.shape = shape
+            self.glint = glint
+            needsLayout = true
         }
-        return stops
+
+        override func layout() {
+            super.layout()
+            let size = bounds.size, room = Self.room
+            guard size.width > 1, size.height > 1 else { return }
+            let outline = shape.path(in: CGRect(x: room, y: 0, width: size.width, height: size.height)).cgPath
+            let area = CGRect(x: -room, y: 0, width: size.width + room * 2, height: size.height + room)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let shining = glint > 0 && glint < 1
+            shine.isHidden = !shining
+            haze.isHidden = !shining
+            for (light, line) in [(rim, rimLine), (shine, shineLine), (haze, hazeLine)] where !light.isHidden {
+                light.frame = area
+                line.frame = light.bounds
+                line.path = outline
+            }
+            let bottom = size.height / area.height
+            rim.locations = [0, NSNumber(value: 0.35 * bottom), NSNumber(value: bottom)]
+            if shining {
+                // Two bright spots leaving the middle for the edges.
+                let spread = glint * 0.5, w = 0.09
+                func at(_ x: Double, _ low: Double) -> NSNumber {
+                    NSNumber(value: (Double(room) + min(max(x, low), low + 0.5) * size.width) / area.width)
+                }
+                let places = [(0.5 - spread, 0.0), (0.5 + spread, 0.5)].flatMap { spot, low in [at(spot - w, low), at(spot, low), at(spot + w, low)] }
+                for light in [shine, haze] {
+                    light.locations = places
+                    light.opacity = Float(1 - glint * glint)
+                }
+            }
+            CATransaction.commit()
+        }
     }
 }
 
@@ -131,7 +230,8 @@ private struct OpenPanel: View {
             content
                 .padding(.horizontal, NotchModel.openFlare + 20)
                 .frame(maxWidth: .infinity, alignment: .top)
-                .id(model.tab)
+                // Opened again, everything but home starts afresh.
+                .id(model.tab == .home ? "home" : "\(model.tab.rawValue) \(model.session)")
                 // The old tab is nearly gone before the new one is readable, so their words never tangle.
                 .transition(.asymmetric(insertion: sunk.animation(.smooth(duration: 0.30 * slowness).delay(0.05 * slowness)),
                                         removal: sunk.animation(.easeOut(duration: 0.18 * slowness))))
@@ -241,7 +341,7 @@ private struct MusicWings: View {
             HStack(spacing: 0) {
                 Cover(image: music.artwork, size: model.notch.height - 12, corner: 5)
                 Spacer(minLength: 0)
-                Bars(color: NSColor(Theme.accent)).frame(width: 18, height: 13)
+                Bars(color: NSColor(Theme.accent), moving: !model.isOpen).frame(width: 18, height: 13)
             }
             .padding(.horizontal, NotchModel.closedFlare + 9)
             .frame(width: model.closedSize.width, height: model.notch.height)
@@ -273,24 +373,30 @@ struct Cover: View {
     }
 }
 
-/// Bars that step like a terminal's, a few times a second. Core Animation runs them, so the app itself does nothing.
+/// Bars that rise and fall while something plays. Core Animation runs them, so the app itself does nothing, and
+/// they hold still while the panel covers them.
 struct Bars: NSViewRepresentable {
     let color: NSColor
+    var moving = true
 
     func makeNSView(context: Context) -> BarsView { BarsView(color: color) }
-    func updateNSView(_ view: BarsView, context: Context) {}
+    func updateNSView(_ view: BarsView, context: Context) { view.moving = moving }
 
     final class BarsView: NSView {
+        var moving = true { didSet { if moving != oldValue { hold(!moving) } } }
         private var bars: [CALayer] = []
-        private static let steps: [[CGFloat]] = [
-            [0.4, 0.8, 0.5, 1.0, 0.6, 0.3, 0.7, 0.4], [0.9, 0.5, 0.7, 0.3, 0.8, 1.0, 0.4, 0.9],
-            [0.5, 1.0, 0.3, 0.6, 0.9, 0.5, 0.8, 0.5], [0.7, 0.4, 0.9, 0.5, 0.3, 0.7, 1.0, 0.7],
+        /// How high each bar goes, and how long it takes to get through the list. No two take the same time, so
+        /// together they only repeat every eight seconds. Each ends where it starts, so there's no jump when it goes round.
+        private static let tunes: [(heights: [CGFloat], seconds: Double)] = [
+            ([0.35, 0.85, 0.45, 1.0, 0.55, 0.25, 0.75, 0.35], 2.0), ([0.9, 0.4, 0.7, 0.25, 0.8, 1.0, 0.35, 0.9], 1.6),
+            ([0.5, 1.0, 0.3, 0.65, 0.9, 0.4, 0.8, 0.5], 8.0 / 3), ([0.7, 0.3, 0.9, 0.45, 0.25, 0.7, 1.0, 0.7], 4.0 / 3),
         ]
 
         init(color: NSColor) {
             super.init(frame: .zero)
             wantsLayer = true
-            for _ in Self.steps {
+            layerContentsRedrawPolicy = .never
+            for _ in Self.tunes {
                 let bar = CALayer()
                 bar.backgroundColor = color.cgColor
                 bar.anchorPoint = CGPoint(x: 0.5, y: 0)
@@ -303,12 +409,13 @@ struct Bars: NSViewRepresentable {
 
         override func layout() {
             super.layout()
-            let step = bounds.width / CGFloat(bars.count)
+            let step = bounds.width / CGFloat(bars.count), width = (step - 1.5).rounded()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for (i, bar) in bars.enumerated() {
-                bar.bounds = CGRect(x: 0, y: 0, width: (step - 1.5).rounded(), height: bounds.height)
-                bar.position = CGPoint(x: (CGFloat(i) + 0.5) * step, y: 0)
+                bar.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+                // On whole pixels, or the sides blur.
+                bar.position = CGPoint(x: (CGFloat(i) * step * 2).rounded() / 2 + width / 2, y: 0)
             }
             CATransaction.commit()
             animate()
@@ -316,20 +423,38 @@ struct Bars: NSViewRepresentable {
 
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { animate() } }
 
+        /// Starts the bars if they aren't going already. Starting them again would make them jump.
         private func animate() {
             let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            for (bar, steps) in zip(bars, Self.steps) {
-                bar.transform = CATransform3DMakeScale(1, steps[0], 1)
+            for (bar, tune) in zip(bars, Self.tunes) where still || window == nil || bar.animation(forKey: "bars") == nil {
+                bar.transform = CATransform3DMakeScale(1, tune.heights[0], 1)
                 bar.removeAllAnimations()
                 guard !still, window != nil else { continue }
                 let animation = CAKeyframeAnimation(keyPath: "transform.scale.y")
-                animation.values = steps
-                animation.calculationMode = .discrete
-                animation.duration = 1.6
+                animation.values = tune.heights
+                animation.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: tune.heights.count - 1)
+                animation.duration = tune.seconds
                 animation.repeatCount = .infinity
                 animation.isRemovedOnCompletion = false
-                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 5, maximum: 10, preferred: 5)
+                // Half of a 60 Hz display's frames: smooth at this size, for half the work.
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
                 bar.add(animation, forKey: "bars")
+            }
+        }
+
+        /// Stops the clock for the bars, or picks up from where it stopped.
+        private func hold(_ on: Bool) {
+            guard let layer, on == (layer.speed != 0) else { return }
+            if on {
+                let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+                layer.speed = 0
+                layer.timeOffset = now
+            } else {
+                let stopped = layer.timeOffset
+                layer.speed = 1
+                layer.timeOffset = 0
+                layer.beginTime = 0
+                layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - stopped
             }
         }
     }

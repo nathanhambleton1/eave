@@ -29,7 +29,8 @@ struct ClipItem: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Everything copied lately, newest first. The system has no notice for "something was copied", so this
-/// compares a counter a couple of times a second, which costs next to nothing.
+/// compares a counter a couple of times a second, which costs next to nothing, and less often while nobody is
+/// at the Mac to copy anything.
 @MainActor @Observable
 final class ClipboardStore {
     static let shared = ClipboardStore()
@@ -67,8 +68,13 @@ final class ClipboardStore {
         timer?.invalidate()
         timer = nil
         guard on else { return }
-        let timer = Timer(timeInterval: 0.6, repeats: true) { _ in MainActor.assumeIsolated { ClipboardStore.shared.check() } }
-        timer.tolerance = 0.3
+        // Any key, click or movement.
+        let anything = CGEventType(rawValue: ~0)!
+        let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anything) > 60
+        let timer = Timer(timeInterval: away ? 3 : 0.6, repeats: false) { _ in
+            MainActor.assumeIsolated { ClipboardStore.shared.check(); ClipboardStore.shared.watch(true) }
+        }
+        timer.tolerance = away ? 1.5 : 0.3
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

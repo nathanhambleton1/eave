@@ -27,6 +27,14 @@ final class Scripts: @unchecked Sendable {
         }
     }
 
+    /// Finds out off the main thread, because asking means waiting for another process.
+    func permission(for bundleID: String, _ done: @escaping @MainActor (Permission) -> Void) {
+        queue.async {
+            let permission = Self.permission(for: bundleID)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(permission) } }
+        }
+    }
+
     enum Permission { case allowed, denied, notAsked, unknown }
 
     /// Whether Eave may control an app, without making macOS ask.

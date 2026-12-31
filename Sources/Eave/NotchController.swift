@@ -4,7 +4,7 @@ import SwiftUI
 /// Owns the panel: where it sits, when it opens and closes, and how it moves.
 ///
 /// While closed nothing here runs. The window is only as big as the notch and the system says when the
-/// mouse arrives, so there is no watching the mouse in the background.
+/// mouse comes near, so there is no watching the mouse in the background.
 @MainActor
 final class NotchController: NSObject, NSWindowDelegate {
     static let shared = NotchController()
@@ -13,7 +13,11 @@ final class NotchController: NSObject, NSWindowDelegate {
     let panel = NotchPanel()
     private let container = NotchContainer(frame: .zero)
     private(set) lazy var motion = Motion(view: container)
+    private let nearby = NearbyPanel()
     private var screen: NSScreen?
+    /// Where the mouse was when it was last heard from, while closed.
+    private var mouse = Mouse.away
+    private enum Mouse { case away, near, touching }
     private var hoverWork: DispatchWorkItem?
     private var watch: Timer?
     private var outsideSince: Date?
@@ -32,8 +36,8 @@ final class NotchController: NSObject, NSWindowDelegate {
         panel.contentView = container
         panel.delegate = self
 
-        container.onEnter = { [weak self] in self?.mouseEntered() }
-        container.onExit = { [weak self] in self?.mouseLeft() }
+        // Pictures and measurements shouldn't depend on where someone's mouse happens to be.
+        if !Snapshots.requested { nearby.onMove = { [weak self] in self?.mouseMoved(to: NSEvent.mouseLocation) } }
         container.onDragEnter = { [weak self] in self?.dragEntered() }
         container.onDragExit = { [weak self] in self?.dragExited() }
         container.onDrop = { ShelfStore.shared.add(from: $0) }
@@ -44,6 +48,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         motion.onRest = { [weak self] in self?.settle() }
         goHome()
         panel.orderFrontRegardless()
+        listenNearby()
         trackMusicWings()
     }
 
@@ -52,11 +57,14 @@ final class NotchController: NSObject, NSWindowDelegate {
     func open(_ tab: Tab, byKeyboard: Bool = false) {
         hoverWork?.cancel()
         hoverWork = nil
+        nearby.orderOut(nil)
         if byKeyboard, !model.isOpen, let mouse = screenWithMouse(), mouse != screen { use(mouse) }
         model.byKeyboard = byKeyboard
         let fresh = !model.isOpen
         if fresh {
             model.session += 1
+            // Straight to what's wanted, not from home to there while the panel opens.
+            instantly { model.tab = tab }
             if !Snapshots.requested { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         }
         let target = model.openSize(for: tab)
@@ -64,10 +72,12 @@ final class NotchController: NSObject, NSWindowDelegate {
         withAnimation(.smooth(duration: 0.28 * motion.slowness)) {
             model.tab = tab
             model.isOpen = true
+            model.surfaced = true
         }
         if fresh { model.glassy = true; motion.pour(to: target) } else { motion.morph(to: target) }
 
-        HotKey.shared.choose()
+        // Reads a settings file, so not in the middle of the animation.
+        if fresh { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { HotKey.shared.choose() } } }
         SystemStats.shared.run(tab == .home || tab == .system)
         if fresh || tab == .home { Music.shared.refresh() }
         if tab == .settings { Prefs.shared.refreshLogin() }
@@ -88,6 +98,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         makeRoom(for: model.closedSize)
         withAnimation(.easeOut(duration: 0.12 * motion.slowness)) { model.isOpen = false }
         motion.retract(to: model.closedSize)
+        listenNearby()
     }
 
     func toggleSearch() {
@@ -109,8 +120,29 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     // MARK: Mouse and drags
 
-    private func mouseEntered() {
-        guard !model.isOpen, Prefs.shared.openOnHover, NSEvent.pressedMouseButtons == 0 else { return }
+    /// Something about the mouse changed while it was near the closed notch. Leans towards it, and opens once it touches.
+    func mouseMoved(to point: NSPoint) {
+        guard !model.isOpen else { return }
+        let notch = rect(for: model.closedSize)
+        let was = mouse
+        // The top edge of the screen counts as the notch, not as just outside it.
+        if notch.insetBy(dx: 0, dy: -1).contains(point) {
+            mouse = .touching
+        } else {
+            mouse = model.hasNotch && nearbyRect.contains(point) ? .near : .away
+        }
+        if mouse == .near {
+            makeRoom(for: model.closedSize)
+            motion.lean(toward: CGPoint(x: point.x - notch.midX, y: max(notch.maxY - point.y, 0)))
+        } else {
+            motion.lean(toward: nil)
+        }
+        if mouse == .touching, was != .touching { touched() }
+        if mouse != .touching, was == .touching { letGo() }
+    }
+
+    private func touched() {
+        guard !Snapshots.requested, Prefs.shared.openOnHover, NSEvent.pressedMouseButtons == 0 else { return }
         if model.hasNotch {
             makeRoom(for: model.closedSize)
             motion.swell(model.closedSize, true)
@@ -122,7 +154,7 @@ final class NotchController: NSObject, NSWindowDelegate {
             if self.rect(for: self.model.closedSize).insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) {
                 self.open(.home)
             } else {
-                self.mouseLeft()
+                self.letGo()
             }
         }
         hoverWork = work
@@ -130,11 +162,29 @@ final class NotchController: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09, execute: work)
     }
 
-    private func mouseLeft() {
+    private func letGo() {
         guard !model.isOpen else { return }
         hoverWork?.cancel()
         hoverWork = nil
         if model.hasNotch { motion.swell(model.closedSize, false) }
+    }
+
+    /// How far around the closed notch the mouse is felt.
+    private var nearbyRect: NSRect {
+        let reach = model.hasNotch ? NotchShape.Reach.range : 1
+        return rect(for: model.closedSize).insetBy(dx: -reach, dy: -reach)
+    }
+
+    /// Only while closed. Open, the panel has its own way of telling when the mouse has gone.
+    private func listenNearby() {
+        guard !Snapshots.requested, !model.isOpen else { return }
+        let target = nearbyRect.intersection(screen?.frame ?? nearbyRect).integral
+        if nearby.frame != target { nearby.setFrame(target, display: false) }
+        if !nearby.isVisible {
+            // Closed under the mouse, it stays closed until the mouse has left and come back.
+            mouse = rect(for: model.closedSize).insetBy(dx: 0, dy: -1).contains(NSEvent.mouseLocation) ? .touching : .away
+            nearby.orderFrontRegardless()
+        }
     }
 
     private func dragEntered() {
@@ -195,7 +245,7 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     // MARK: Geometry
 
-    private func rect(for size: CGSize) -> NSRect {
+    func rect(for size: CGSize) -> NSRect {
         let frame = (screen ?? NSScreen.main)?.frame ?? .zero
         return NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height)
     }
@@ -203,16 +253,24 @@ final class NotchController: NSObject, NSWindowDelegate {
     /// The window grows before the shape does and shrinks once it has come to rest, so the shape always has
     /// room to overshoot and the window never covers more of the screen than it has to.
     func makeRoom(for size: CGSize) {
-        setWindow(CGSize(width: max(size.width, model.width), height: max(size.height, model.height)), margin: 64)
+        setWindow(CGSize(width: max(size.width, model.outline.width), height: max(size.height, model.outline.height)), margin: 64)
     }
 
     private func settle() {
         if model.isOpen {
             setWindow(model.openSize, margin: 30)
-        } else if !hoverPending {
-            model.glassy = false
-            goHome()
+            return
         }
+        // Closed: ready for the next time, with everything but home let go.
+        if model.surfaced || model.glassy { instantly { model.glassy = false; model.surfaced = false; model.tab = .home } }
+        // Leaning towards the mouse it may have to again at any moment, so it keeps its room.
+        if mouse != .near, !hoverPending { goHome() }
+    }
+
+    private func instantly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 
     /// Swollen, and waiting to see whether the mouse stays.
@@ -234,6 +292,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         use(home)
         motion.rest(at: model.closedSize)
         setWindow(model.closedSize, margin: 0)
+        listenNearby()
     }
 
     private func use(_ new: NSScreen) {
