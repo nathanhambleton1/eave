@@ -14,9 +14,21 @@ Then it's a notch again.
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI_%2B_AppKit-ff9d5c?style=flat-square&labelColor=0b0b0f)](#build-it-yourself)
 [![MIT license](https://img.shields.io/badge/license-MIT-d9568c?style=flat-square&labelColor=0b0b0f)](LICENSE)
 
-[**Install**](#install) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [Keys](#keys) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [Build it](#build-it-yourself)
+[**Install**](#install) &nbsp;·&nbsp; [Watch](#see-it-in-49-seconds) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [Keys](#keys) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [Build it](#build-it-yourself)
 
 <img src="docs/tour.webp" width="100%" alt="The notch leans towards the mouse, and when they touch a glass panel pours out of it, then moves through home, clipboard, shelf and system before going back in.">
+
+</div>
+
+## See it in 49 seconds
+
+*What's the notch even for?*
+
+<div align="center">
+
+https://github.com/user-attachments/assets/a6f88d82-64d0-46c9-8740-561ee170e281
+
+<sub>[Full quality, 1080 × 1920](https://github.com/nathanhambleton1/eave/releases/download/v1.1.2/Eave-launch-video.mp4) &nbsp;·&nbsp; Music: "Let's Move" by Michael Ramir C., from [Mixkit](https://mixkit.co/free-stock-music/)</sub>
 
 </div>
 
@@ -170,6 +182,7 @@ Something not working? `/Applications/Eave.app/Contents/MacOS/Eave --status` say
 ## License
 
 [MIT](LICENSE). Use it, change it and share it, as long as the copyright notice stays with it.
+The music in the launch video isn't part of that: it's under [Mixkit's own license](https://mixkit.co/license/#musicFree).
 
 ---
 
