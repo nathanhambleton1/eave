@@ -2,6 +2,7 @@
 # Builds Eave.app and installs it in /Applications.
 #   ./build.sh                build, install and open
 #   ./build.sh --no-install   just build
+#   ./build.sh --release      make the download: Eave.zip for Apple silicon and Intel, and its checksum
 #
 # Everything is built outside this folder. Documents often syncs to iCloud, which would upload
 # thousands of build files, and which tags the app while it's being signed so that signing fails.
@@ -10,14 +11,25 @@ cd "$(dirname "$0")"
 
 BUNDLE_ID="com.hambleton.eave"
 VERSION="1.0"
+MODE="${1:-}"
 OUT="$HOME/Library/Caches/com.hambleton.eave.build"
 APP="$OUT/Eave.app"
 mkdir -p "$OUT"
 
-swift build -c release --scratch-path "$OUT/swift"
+if [ "$MODE" = --release ]; then
+  swift build -c release --arch arm64 --arch x86_64 --scratch-path "$OUT/universal"
+  BINARY="$(swift build -c release --arch arm64 --arch x86_64 --scratch-path "$OUT/universal" --show-bin-path)/Eave"
+  APP="$OUT/release/Eave.app"
+  rm -rf "$OUT/release"
+else
+  swift build -c release --scratch-path "$OUT/swift"
+  BINARY="$OUT/swift/release/Eave"
+fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$OUT/swift/release/Eave" "$APP/Contents/MacOS/Eave"
+cp "$BINARY" "$APP/Contents/MacOS/Eave"
+# Debug notes hold the folder it was built in, and so the name of whoever built it.
+[ "$MODE" = --release ] && strip -S -x "$APP/Contents/MacOS/Eave"
 
 # App icon, drawn by icon.swift.
 if [ ! -f "$OUT"/AppIcon.icns ] || [ icon.swift -nt "$OUT"/AppIcon.icns ]; then
@@ -64,10 +76,18 @@ xattr -cr "$APP"
 # Signed with an Apple Development certificate when there is one: macOS ties permissions to the
 # signature, and an ad-hoc one changes with every build, which would ask for them all again.
 IDENTITY="${EAVE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}"
+# The download is signed ad hoc: a development certificate only counts on its owner's Macs, and has their name in it.
+[ "$MODE" = --release ] && IDENTITY="${EAVE_RELEASE_IDENTITY:--}"
 codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP"
 
-if [ "${1:-}" != "--no-install" ]; then
+if [ "$MODE" = --release ]; then
+  cd "$OUT/release"
+  ditto -c -k --keepParent Eave.app Eave.zip
+  shasum -a 256 Eave.zip > Eave.zip.sha256
+  echo "Made $OUT/release/Eave.zip, version $VERSION. Publish it with:"
+  echo "  gh release create v$VERSION '$OUT/release/Eave.zip' '$OUT/release/Eave.zip.sha256' --title 'Eave $VERSION'"
+elif [ "$MODE" != --no-install ]; then
   osascript -e 'if application id "com.hambleton.eave" is running then tell application id "com.hambleton.eave" to quit' 2>/dev/null || true
   for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Eave >/dev/null || break; sleep 0.2; done
   pkill -x Eave 2>/dev/null || true

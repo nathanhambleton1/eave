@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 92" role="img" aria-label="The accent color for each month">
+<rect width="840" height="92" rx="18" fill="#0b0b0f"/>
+<rect x="24.0" y="24" width="9" height="24" fill="#9BD8FF"/>
+<rect x="35.0" y="24" width="9" height="24" fill="#9BD8FF"/>
+<rect x="46.0" y="24" width="9" height="24" fill="#9BD8FF"/>
+<rect x="57.0" y="24" width="9" height="24" fill="#9BD8FF"/>
+<rect x="68.0" y="24" width="9" height="24" fill="#9BD8FF"/>
+<text x="51.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#9BD8FF">jan</text>
+<rect x="90.5" y="24" width="9" height="24" fill="#FF7A9C"/>
+<rect x="101.5" y="24" width="9" height="24" fill="#FF7A9C"/>
+<rect x="112.5" y="24" width="9" height="24" fill="#FF7A9C"/>
+<rect x="123.5" y="24" width="9" height="24" fill="#FF7A9C"/>
+<rect x="134.5" y="24" width="9" height="24" fill="#FF7A9C"/>
+<text x="117.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF7A9C">feb</text>
+<rect x="157.0" y="24" width="9" height="24" fill="#5EE08A"/>
+<rect x="168.0" y="24" width="9" height="24" fill="#5EE08A"/>
+<rect x="179.0" y="24" width="9" height="24" fill="#5EE08A"/>
+<rect x="190.0" y="24" width="9" height="24" fill="#5EE08A"/>
+<rect x="201.0" y="24" width="9" height="24" fill="#5EE08A"/>
+<text x="184.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#5EE08A">mar</text>
+<rect x="223.5" y="24" width="9" height="24" fill="#8AB4FF"/>
+<rect x="234.5" y="24" width="9" height="24" fill="#8AB4FF"/>
+<rect x="245.5" y="24" width="9" height="24" fill="#8AB4FF"/>
+<rect x="256.5" y="24" width="9" height="24" fill="#8AB4FF"/>
+<rect x="267.5" y="24" width="9" height="24" fill="#8AB4FF"/>
+<text x="250.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#8AB4FF">apr</text>
+<rect x="290.0" y="24" width="9" height="24" fill="#FF9FF3"/>
+<rect x="301.0" y="24" width="9" height="24" fill="#FF9FF3"/>
+<rect x="312.0" y="24" width="9" height="24" fill="#FF9FF3"/>
+<rect x="323.0" y="24" width="9" height="24" fill="#FF9FF3"/>
+<rect x="334.0" y="24" width="9" height="24" fill="#FF9FF3"/>
+<text x="317.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF9FF3">may</text>
+<rect x="356.5" y="24" width="9" height="24" fill="#FFD60A"/>
+<rect x="367.5" y="24" width="9" height="24" fill="#FFD60A"/>
+<rect x="378.5" y="24" width="9" height="24" fill="#FFD60A"/>
+<rect x="389.5" y="24" width="9" height="24" fill="#FFD60A"/>
+<rect x="400.5" y="24" width="9" height="24" fill="#FFD60A"/>
+<text x="383.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FFD60A">jun</text>
+<rect x="423.0" y="24" width="9" height="24" fill="#FF6B61"/>
+<rect x="434.0" y="24" width="9" height="24" fill="#FF6B61"/>
+<rect x="445.0" y="24" width="9" height="24" fill="#FF6B61"/>
+<rect x="456.0" y="24" width="9" height="24" fill="#FF6B61"/>
+<rect x="467.0" y="24" width="9" height="24" fill="#FF6B61"/>
+<text x="450.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF6B61">jul</text>
+<rect x="489.5" y="24" width="9" height="24" fill="#FFB340"/>
+<rect x="500.5" y="24" width="9" height="24" fill="#FFB340"/>
+<rect x="511.5" y="24" width="9" height="24" fill="#FFB340"/>
+<rect x="522.5" y="24" width="9" height="24" fill="#FFB340"/>
+<rect x="533.5" y="24" width="9" height="24" fill="#FFB340"/>
+<text x="516.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FFB340">aug</text>
+<rect x="556.0" y="24" width="9" height="24" fill="#F0A04B"/>
+<rect x="567.0" y="24" width="9" height="24" fill="#F0A04B"/>
+<rect x="578.0" y="24" width="9" height="24" fill="#F0A04B"/>
+<rect x="589.0" y="24" width="9" height="24" fill="#F0A04B"/>
+<rect x="600.0" y="24" width="9" height="24" fill="#F0A04B"/>
+<text x="583.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#F0A04B">sep</text>
+<rect x="622.5" y="24" width="9" height="24" fill="#FF9F43"/>
+<rect x="633.5" y="24" width="9" height="24" fill="#FF9F43"/>
+<rect x="644.5" y="24" width="9" height="24" fill="#FF9F43"/>
+<rect x="655.5" y="24" width="9" height="24" fill="#FF9F43"/>
+<rect x="666.5" y="24" width="9" height="24" fill="#FF9F43"/>
+<text x="649.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF9F43">oct</text>
+<rect x="689.0" y="24" width="9" height="24" fill="#FF9D5C"/>
+<rect x="700.0" y="24" width="9" height="24" fill="#FF9D5C"/>
+<rect x="711.0" y="24" width="9" height="24" fill="#FF9D5C"/>
+<rect x="722.0" y="24" width="9" height="24" fill="#FF9D5C"/>
+<rect x="733.0" y="24" width="9" height="24" fill="#FF9D5C"/>
+<text x="716.0" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF9D5C">nov</text>
+<rect x="755.5" y="24" width="9" height="24" fill="#FF7B72"/>
+<rect x="766.5" y="24" width="9" height="24" fill="#FF7B72"/>
+<rect x="777.5" y="24" width="9" height="24" fill="#FF7B72"/>
+<rect x="788.5" y="24" width="9" height="24" fill="#FF7B72"/>
+<rect x="799.5" y="24" width="9" height="24" fill="#FF7B72"/>
+<text x="782.5" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#FF7B72">dec</text>
+</svg>

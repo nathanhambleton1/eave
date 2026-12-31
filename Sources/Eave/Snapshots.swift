@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// `Eave --snapshots <folder>` (add `--motion` for only the opening, switching and closing) saves pictures of every tab, and of the opening frame by frame, over a made-up
-/// desktop. It only ever captures Eave's own two windows, so it needs no screen recording permission.
+/// `Eave --snapshots <folder>` (add `--motion` for only the opening, switching and closing) saves pictures of every tab, and of the
+/// opening frame by frame, over a made-up desktop. It only ever captures Eave's own two windows, so it needs no screen recording permission.
 @MainActor
 enum Snapshots {
-    nonisolated static var requested: Bool { CommandLine.arguments.contains("--snapshots") }
+    nonisolated static var requested: Bool { CommandLine.arguments.contains("--snapshots") || Showcase.requested }
 
     private static var backdrop: NSWindow?
     private static var folder = URL(fileURLWithPath: ".")
@@ -19,7 +19,7 @@ enum Snapshots {
         Task {
             for (name, light) in [("photo", false), ("white", true)] {
                 showBackdrop(light: light)
-                samples()
+                Samples.fill()
                 try? await Task.sleep(for: .seconds(0.8))
                 if !light {
                     capture("closed")
@@ -73,28 +73,6 @@ enum Snapshots {
         }
     }
 
-    private static func samples() {
-        let cover = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { r in
-            NSGradient(colors: [.systemPurple, .systemPink, .systemOrange])?.draw(in: r, angle: 60)
-            NSColor.white.withAlphaComponent(0.85).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 95, y: 110, width: 110, height: 110)).fill()
-            return true
-        }
-        Music.shared.showSample(cover: cover)
-        guard ClipboardStore.shared.items.isEmpty else { return }
-        for (kind, text, app) in [(ClipItem.Kind.text, "Pick up the 3D printer filament on the way home", "Notes"), (.text, "git push -u origin main", "Terminal"),
-                                  (.link, "https://nathanham.tech/games", "Google Chrome"), (.text, "Meeting moved to 3:30, same room", "Slack"),
-                                  (.link, "https://developer.apple.com/design", "Safari"), (.text, "#ff7b72", "Visual Studio Code"), (.text, "1600 Amphitheatre Parkway", "Google Chrome")].reversed() {
-            ClipboardStore.shared.add(ClipItem(kind: kind, text: text, app: app, key: text))
-        }
-        ClipboardStore.shared.togglePin(ClipboardStore.shared.items[1])
-        for path in ["/System/Library/CoreServices/Finder.app", "/etc/hosts", "/System/Library/Fonts/Menlo.ttc"] { ShelfStore.shared.addFile(URL(fileURLWithPath: path)) }
-        let board = NSPasteboard.withUniqueName()
-        board.clearContents()
-        board.setString("https://github.com", forType: .string)
-        _ = ShelfStore.shared.add(from: board)
-    }
-
     private static func showBackdrop(light: Bool) {
         backdrop?.orderOut(nil)
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
@@ -122,13 +100,17 @@ enum Snapshots {
         }
     }
 
-    /// The window server's own rendering of these two windows, which is the only way to see real glass.
-    private static func capture(_ name: String) {
+    /// The window server's own rendering of just these windows, which is the only way to see real glass.
+    static func picture(of windows: [NSWindow]) -> CGImage? {
         typealias Create = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
-        guard let backdrop, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return }
-        var ids: [UnsafeRawPointer?] = [NotchController.shared.panel, backdrop].map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
-        guard let list = CFArrayCreate(nil, &ids, ids.count, nil),
-              let image = unsafeBitCast(symbol, to: Create.self)(.null, list, 0)?.takeRetainedValue() else { return NSLog("Eave: no picture for \(name)") }
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
+        var ids = windows.map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
+        guard let list = CFArrayCreate(nil, &ids, ids.count, nil) else { return nil }
+        return unsafeBitCast(symbol, to: Create.self)(.null, list, 0)?.takeRetainedValue()
+    }
+
+    private static func capture(_ name: String) {
+        guard let backdrop, let image = picture(of: [NotchController.shared.panel, backdrop]) else { return NSLog("Eave: no picture for \(name)") }
         // The hardware notch isn't in any picture the Mac can take, so it's drawn in, to see what it covers.
         let picture = NSBitmapImageRep(cgImage: image), notch = NotchModel.shared.notch, scale = CGFloat(image.width) / backdrop.frame.width
         NSGraphicsContext.saveGraphicsState()

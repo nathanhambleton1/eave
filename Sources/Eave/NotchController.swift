@@ -57,7 +57,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         let fresh = !model.isOpen
         if fresh {
             model.session += 1
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            if !Snapshots.requested { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         }
         let target = model.openSize(for: tab)
         makeRoom(for: target)
@@ -202,7 +202,7 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     /// The window grows before the shape does and shrinks once it has come to rest, so the shape always has
     /// room to overshoot and the window never covers more of the screen than it has to.
-    private func makeRoom(for size: CGSize) {
+    func makeRoom(for size: CGSize) {
         setWindow(CGSize(width: max(size.width, model.width), height: max(size.height, model.height)), margin: 64)
     }
 

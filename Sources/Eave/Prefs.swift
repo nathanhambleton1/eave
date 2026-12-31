@@ -8,7 +8,7 @@ final class Prefs {
 
     var showMusicBesideNotch: Bool { didSet { UserDefaults.standard.set(showMusicBesideNotch, forKey: "showMusicBesideNotch") } }
     var openOnHover: Bool { didSet { UserDefaults.standard.set(openOnHover, forKey: "openOnHover") } }
-    private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
+    private(set) var opensAtLogin = Snapshots.requested || SMAppService.mainApp.status == .enabled
     private(set) var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
 
     private init() {
@@ -19,7 +19,7 @@ final class Prefs {
 
     /// Opening at login is the point of the app, so it's on from the first launch. Turning it off sticks.
     func registerAtFirstLaunch() {
-        guard !UserDefaults.standard.bool(forKey: "askedForLogin"), Bundle.main.bundlePath.hasPrefix("/Applications/") else { return }
+        guard !UserDefaults.standard.bool(forKey: "askedForLogin"), ["/Applications/", NSHomeDirectory() + "/Applications/"].contains(where: Bundle.main.bundlePath.hasPrefix) else { return }
         UserDefaults.standard.set(true, forKey: "askedForLogin")
         setOpensAtLogin(true)
     }
@@ -34,7 +34,7 @@ final class Prefs {
     }
 
     func refreshLogin() {
-        opensAtLogin = SMAppService.mainApp.status == .enabled
+        opensAtLogin = Snapshots.requested || SMAppService.mainApp.status == .enabled
         loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
     }
 }

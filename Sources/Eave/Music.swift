@@ -205,7 +205,7 @@ final class Music {
     /// Something to look at in design snapshots.
     func showSample(cover: NSImage) {
         player = .spotify
-        title = "Midnight City"; artist = "M83"; album = "Hurry Up, We're Dreaming"
+        title = "Slow Light"; artist = "Paper Satellites"; album = "Ridgelines"
         trackID = "sample"; artworkFor = "sample"
         artwork = cover
         duration = 243

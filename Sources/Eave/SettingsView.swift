@@ -12,7 +12,7 @@ struct SettingsView: View {
                    Binding(get: { prefs.opensAtLogin }, set: { prefs.setOpensAtLogin($0) }))
             toggle("Open when the mouse touches the notch", nil, $prefs.openOnHover)
             toggle("Show music beside the notch", nil, $prefs.showMusicBesideNotch)
-            row("Search shortcut", model.shortcut.hasPrefix("⌘") ? nil : "Becomes ⌘space when Raycast quits") {
+            row("Search shortcut", shortcutNote) {
                 Text(model.shortcut).font(Theme.mono(12, .semibold)).padding(.horizontal, 10).frame(height: 24).inset(Capsule())
             }
             row("Clipboard history", "\(ClipboardStore.shared.items.count) kept, on this Mac only") {
@@ -28,6 +28,11 @@ struct SettingsView: View {
             .padding(.top, 6)
         }
         .padding(.top, 10)
+    }
+
+    private var shortcutNote: String? {
+        guard !model.shortcut.hasPrefix("⌘"), let rival = HotKey.shared.rival else { return nil }
+        return rival == "Spotlight" ? "Turn off Spotlight's shortcut in Keyboard settings to use ⌘space" : "Becomes ⌘space when \(rival) quits"
     }
 
     private func toggle(_ title: String, _ detail: String?, _ value: Binding<Bool>) -> some View {

@@ -33,9 +33,9 @@ final class SearchModel {
     @ObservationIgnored private var instant: [SearchResult] = []
     @ObservationIgnored private var files: [SearchResult] = []
     @ObservationIgnored private var fileTask: Task<Void, Never>?
-    @ObservationIgnored private var uses = UserDefaults.standard.dictionary(forKey: "uses") as? [String: Int] ?? [:]
+    @ObservationIgnored private var uses = Snapshots.requested ? [:] : UserDefaults.standard.dictionary(forKey: "uses") as? [String: Int] ?? [:]
     /// What was picked last time for the same few letters.
-    @ObservationIgnored private var picks = UserDefaults.standard.dictionary(forKey: "picks") as? [String: String] ?? [:]
+    @ObservationIgnored private var picks = Snapshots.requested ? [:] : UserDefaults.standard.dictionary(forKey: "picks") as? [String: String] ?? [:]
 
     func reset() {
         query = ""
@@ -99,10 +99,10 @@ final class SearchModel {
             // Wait for a pause in the typing.
             try? await Task.sleep(for: .milliseconds(90))
             guard !Task.isCancelled else { return }
-            let hits = await Task.detached(priority: .userInitiated) { FileSearch.find(text) }.value
+            let hits = Snapshots.requested ? Samples.find(text) : await Task.detached(priority: .userInitiated) { FileSearch.find(text) }.value
             guard !Task.isCancelled else { return }
             self.files = hits.map { hit in
-                let folder = (hit.path as NSString).deletingLastPathComponent.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                let folder = (hit.path as NSString).deletingLastPathComponent.replacingOccurrences(of: Snapshots.requested ? Samples.home.path : NSHomeDirectory(), with: "~")
                 return self.ranked(SearchResult(id: hit.path, title: hit.name, detail: folder, kind: "file", icon: .file(hit.path),
                                                 score: hit.score - 260, path: hit.path) { NSWorkspace.shared.open(URL(fileURLWithPath: hit.path)) }, text)
             }

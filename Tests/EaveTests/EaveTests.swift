@@ -213,3 +213,14 @@ import Testing
         #expect(NotchModel.openFlare + 10 + tabs + 10 < (NotchModel.openWidth - 200) / 2)
     }
 }
+
+@Suite @MainActor struct Shortcut {
+    @Test func knowsWhenSpotlightHasCommandSpace() {
+        func entry(_ on: Int, _ key: Int, _ modifiers: Int) -> [String: Any] { ["64": ["enabled": on, "value": ["parameters": [65535, key, modifiers], "type": "standard"]] as [String: Any]] }
+        #expect(HotKey.spotlightHasCommandSpace(nil))  // a new Mac
+        #expect(HotKey.spotlightHasCommandSpace([:]))
+        #expect(HotKey.spotlightHasCommandSpace(entry(1, 49, 1_048_576)))
+        #expect(!HotKey.spotlightHasCommandSpace(entry(0, 49, 1_048_576)))  // turned off
+        #expect(!HotKey.spotlightHasCommandSpace(entry(1, 49, 524_288)))  // moved to option-space
+    }
+}

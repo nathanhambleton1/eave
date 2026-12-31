@@ -29,7 +29,8 @@ final class AppIndex {
     }
 
     nonisolated static func scan() -> [AppEntry] {
-        let folders = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications", "/System/Cryptexes/App/System/Applications"]
+        // Pictures only show what comes with every Mac.
+        let folders = (Snapshots.requested ? [] : ["/Applications", NSHomeDirectory() + "/Applications"]) + ["/System/Applications", "/System/Cryptexes/App/System/Applications"]
         var paths: Set<String> = ["/System/Library/CoreServices/Finder.app"]
         for folder in folders { collect(folder, depth: 0, into: &paths) }
         // Safari is really in a cryptex; show it once.
@@ -37,6 +38,10 @@ final class AppIndex {
         return paths.map { path in
             var name = FileManager.default.displayName(atPath: path)
             if name.hasSuffix(".app") { name.removeLast(4) }
+            if Snapshots.requested {
+                let place = ["Safari", "Music", "Notes", "Calendar", "Photos", "Maps"].firstIndex(of: name)
+                return AppEntry(name: name, path: path, uses: place.map { 900 >> $0 } ?? 0, lastUsed: nil)
+            }
             let item = MDItemCreate(nil, path as CFString)
             let uses = item.flatMap { MDItemCopyAttribute($0, "kMDItemUseCount" as CFString) as? Int } ?? 0
             let last = item.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }

@@ -33,7 +33,7 @@ final class SystemStats {
             timer = nil
             return
         }
-        guard timer == nil else { return }
+        guard timer == nil, !Snapshots.requested else { return }
         // Rates need two readings: take one now and the next soon after.
         lastTicks = nil
         lastNet = nil
@@ -62,6 +62,18 @@ final class SystemStats {
             processes.sample { apps in if !apps.isEmpty { SystemStats.shared.apps = apps } }
         }
         round += 1
+    }
+
+    /// Made-up readings for pictures, so nobody's real apps end up in one.
+    func showSample(cpu: Double, gpu: Double, down: Double, up: Double) {
+        (self.cpu, self.gpu, self.down, self.up) = (cpu, gpu, down, up)
+        memoryUsed = memoryTotal * 0.54
+        battery = (82, false)
+        diskFree = 412_000_000_000
+        apps = [("Safari", 0.31, 2.1), ("Music", 0.09, 0.4), ("Maps", 0.07, 0.6), ("Photos", 0.05, 1.3), ("Notes", 0.03, 0.2), ("Calendar", 0.01, 0.1)].map {
+            let path = $0.0 == "Safari" ? "/System/Cryptexes/App/System/Applications/Safari.app" : "/System/Applications/\($0.0).app"
+            return AppUsage(id: path, name: $0.0, cpu: $0.1, memory: $0.2 * 1_073_741_824, isApp: true)
+        }
     }
 
     private func sampleCPU() {
