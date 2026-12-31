@@ -12,6 +12,7 @@ Then it's a notch again.
 [![Release](https://img.shields.io/github/v/release/nathanhambleton1/eave?style=flat-square&color=ff7b72&labelColor=0b0b0f&label=release&cacheSeconds=3600)](https://github.com/nathanhambleton1/eave/releases/latest)
 [![macOS 26 or later](https://img.shields.io/badge/macOS-26_or_later-5b3a9e?style=flat-square&labelColor=0b0b0f)](#install)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI_%2B_AppKit-ff9d5c?style=flat-square&labelColor=0b0b0f)](#build-it-yourself)
+[![MIT license](https://img.shields.io/badge/license-MIT-d9568c?style=flat-square&labelColor=0b0b0f)](LICENSE)
 
 [**Install**](#install) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [Keys](#keys) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [Build it](#build-it-yourself)
 
@@ -147,6 +148,10 @@ docs/film.sh
 
 Something not working? `/Applications/Eave.app/Contents/MacOS/Eave --status` says what macOS is allowing, and
 [issues](https://github.com/nathanhambleton1/eave/issues) are open.
+
+## License
+
+[MIT](LICENSE). Use it, change it and share it, as long as the copyright notice stays with it.
 
 ---
 
