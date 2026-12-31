@@ -48,12 +48,14 @@ struct RootView: View {
 /// Content rises into focus, as if coming up through the glass.
 private struct Surfacing: ViewModifier {
     var amount: Double
+    /// How far it travels and blurs. It always fades all the way: whatever is left when a transition ends vanishes in one frame.
+    var depth = 1.0
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: amount * 14)
-            .scaleEffect(1 - amount * 0.08, anchor: .top)
-            .offset(y: amount * -18)
+            .blur(radius: amount * depth * 14)
+            .scaleEffect(1 - amount * depth * 0.08, anchor: .top)
+            .offset(y: amount * depth * -18)
             .opacity(1 - amount)
     }
 }
@@ -122,13 +124,17 @@ private struct OpenPanel: View {
     @Environment(NotchModel.self) private var model
 
     var body: some View {
+        let slowness = NotchController.shared.motion.slowness
+        let sunk = AnyTransition.modifier(active: Surfacing(amount: 1, depth: 0.6), identity: Surfacing(amount: 0))
         VStack(spacing: 0) {
             TopBar().frame(height: model.notch.height)
             content
                 .padding(.horizontal, NotchModel.openFlare + 20)
                 .frame(maxWidth: .infinity, alignment: .top)
                 .id(model.tab)
-                .transition(.modifier(active: Surfacing(amount: 0.6), identity: Surfacing(amount: 0)))
+                // The old tab is nearly gone before the new one is readable, so their words never tangle.
+                .transition(.asymmetric(insertion: sunk.animation(.smooth(duration: 0.30 * slowness).delay(0.05 * slowness)),
+                                        removal: sunk.animation(.easeOut(duration: 0.18 * slowness))))
         }
     }
 

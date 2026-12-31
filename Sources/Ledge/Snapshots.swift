@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Ledge --snapshots <folder>` (add `--motion` for only the opening and closing) saves pictures of every tab, and of the opening frame by frame, over a made-up
+/// `Ledge --snapshots <folder>` (add `--motion` for only the opening, switching and closing) saves pictures of every tab, and of the opening frame by frame, over a made-up
 /// desktop. It only ever captures Ledge's own two windows, so it needs no screen recording permission.
 @MainActor
 enum Snapshots {
@@ -28,6 +28,14 @@ enum Snapshots {
                     NotchController.shared.open(.home, byKeyboard: true)
                     await film("open", seconds: 0.68)
                     try? await Task.sleep(for: .seconds(1.5))
+                    for (from, to) in [(Tab.home, Tab.system), (.system, .home), (.home, .clipboard), (.clipboard, .shelf)] {
+                        NotchController.shared.open(from, byKeyboard: true)
+                        try? await Task.sleep(for: .seconds(3.5))
+                        NotchController.shared.open(to, byKeyboard: true)
+                        await film("\(from.rawValue)-to-\(to.rawValue)", seconds: 0.55)
+                    }
+                    NotchController.shared.open(.home, byKeyboard: true)
+                    try? await Task.sleep(for: .seconds(3.5))
                     NotchController.shared.close()
                     await film("close", seconds: 0.36)
                     try? await Task.sleep(for: .seconds(2))
