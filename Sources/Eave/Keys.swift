@@ -16,8 +16,9 @@ enum Keys {
             // There's no menu bar to provide these.
             let edits: [String: Selector] = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:"))]
             if let edit = edits[key] { return NSApp.sendAction(edit, to: nil, from: nil) }
-            if let number = Int(key), Tab.main.indices.contains(number - 1) {
-                NotchController.shared.open(Tab.main[number - 1], byKeyboard: true)
+            let tabs = Prefs.shared.settings.tabs
+            if let number = Int(key), tabs.indices.contains(number - 1) {
+                NotchController.shared.open(tabs[number - 1], byKeyboard: true)
                 return true
             }
             if key == "," { NotchController.shared.open(.settings, byKeyboard: true); return true }

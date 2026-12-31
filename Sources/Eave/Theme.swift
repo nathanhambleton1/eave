@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The look of nathanham.tech: true black, monospaced type and an accent that changes with the month.
-/// The closed notch is exactly black, so it can't be told from the hardware; open, it is glass.
+/// The look of nathanham.tech: true black, monospaced type and an accent that changes with the month,
+/// unless something else was chosen. The closed notch is exactly black, so it can't be told from the hardware; open, it is glass.
+@MainActor
 enum Theme {
     static let ink = Color(hex: 0xF5F5F7)
     static let dim = Color.white.opacity(0.70)
@@ -10,12 +11,9 @@ enum Theme {
     static let fill = Color.white.opacity(0.10)
     static let fillSoft = Color.white.opacity(0.06)
 
-    private static let months: [UInt32] = [
-        0x9BD8FF, 0xFF7A9C, 0x5EE08A, 0x8AB4FF, 0xFF9FF3, 0xFFD60A,
-        0xFF6B61, 0xFFB340, 0xF0A04B, 0xFF9F43, 0xFF9D5C, 0xFF7B72,
-    ]
+    static let warning = Color(hex: 0xFFD60A)
 
-    static var accentHex: UInt32 { months[Calendar.current.component(.month, from: .now) - 1] }
+    static var accentHex: UInt32 { Prefs.shared.accentHex }
     static var accent: Color { Color(hex: accentHex) }
 
     /// For the prompt, tabs and numbers. Anything longer that has to be read uses the system font.
@@ -142,7 +140,8 @@ struct GlassSwitch: ToggleStyle {
                 .fill(on ? Theme.accent : .black.opacity(0.35))
                 .overlay(Capsule().strokeBorder(.white.opacity(on ? 0.35 : 0.22), lineWidth: 0.75))
                 .overlay(alignment: on ? .trailing : .leading) {
-                    Circle().fill(on ? .white : Theme.dim).padding(3).shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                    // White would vanish on the palest accents.
+                    Circle().fill(!on ? Theme.dim : Palette.luminance(Theme.accentHex) > 0.8 ? .black.opacity(0.75) : .white).padding(3).shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
                 }
                 .frame(width: 40, height: 23)
                 .contentShape(Capsule())

@@ -78,6 +78,15 @@ final class SearchModel {
         UserDefaults.standard.set(uses, forKey: "uses")
     }
 
+    /// How many things it has learned are opened from here.
+    var learned: Int { uses.count }
+
+    func forget() {
+        (uses, picks) = ([:], [:])
+        guard Storage.isReal else { return }
+        for key in ["uses", "picks"] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     // MARK: Finding
 
     private func update() {
@@ -92,9 +101,10 @@ final class SearchModel {
         }
         instant = immediate(text)
         // Two letters match thousands of files and never the one that's wanted.
-        if text.count < 3 { files = [] }
+        let looks = text.count >= 3 && Prefs.shared.settings.searchesFiles
+        if !looks { files = [] }
         publish()
-        guard text.count >= 3 else { return }
+        guard looks else { return }
         fileTask = Task {
             // Wait for a pause in the typing.
             try? await Task.sleep(for: .milliseconds(90))
@@ -182,10 +192,9 @@ final class SearchModel {
         if let url = Self.address(text) {
             found.append(SearchResult(id: "address", title: "Open \(url.host ?? text)", detail: url.absoluteString, kind: "link", icon: .symbol("globe"), score: 4000) { NSWorkspace.shared.open(url) })
         }
-        var google = URLComponents(string: "https://www.google.com/search")!
-        google.queryItems = [URLQueryItem(name: "q", value: text)]
-        if let url = google.url {
-            found.append(SearchResult(id: "web", title: "Search Google for “\(text)”", kind: "web", icon: .symbol("magnifyingglass")) { NSWorkspace.shared.open(url) })
+        let engine = Prefs.shared.settings.engine
+        if let url = engine.url(for: text) {
+            found.append(SearchResult(id: "web", title: "Search \(engine.name) for “\(text)”", kind: "web", icon: .symbol("magnifyingglass")) { NSWorkspace.shared.open(url) })
         }
         return found
     }

@@ -90,9 +90,9 @@ Drag files, pictures, links or text onto the notch to put them down for a moment
 </tr>
 <tr>
 <td valign="top"><img src="docs/clipboard.webp" alt="Clipboard: a list of recent copies, one of them pinned"><br>
-<b>Clipboard.</b> The last 200 things you copied: text, links, pictures and files. Click to copy one again, pin the ones you keep needing, or drag them out.</td>
-<td valign="top"><img src="docs/settings.webp" alt="Settings: a few switches"><br>
-<b>Settings.</b> A handful of switches. That's all of them.</td>
+<b>Clipboard.</b> The last 200 things you copied, or as many as you like: text, links, pictures and files. Click to copy one again, pin the ones you keep needing, or drag them out.</td>
+<td valign="top"><img src="docs/settings.webp" alt="Settings: the accent color, with a dot for each month, and how dark the glass is"><br>
+<b>Settings.</b> Your own colors, how much is remembered and for how long, how it opens, and how fast it moves. [All of them](#make-it-yours).</td>
 </tr>
 </table>
 
@@ -102,6 +102,22 @@ While something plays, the closed notch shows its cover on one side and dancing 
 
 **Music needs one OK from you.** The first time, open the panel and click *allow*, then agree when macOS asks. It asks again after an update.
 
+## Make it yours
+
+Everything is in the settings, under the gear or <kbd>⌘</kbd> <kbd>,</kbd>. Leave them alone and Eave stays just as it comes.
+
+| Page | What you can change |
+| --- | --- |
+| **general** | Opening at login, the tab it opens to, which tabs there are, the tap you feel on a trackpad |
+| **look** | The accent: by month, by season (north or south), from macOS, or your own, from sliders, a copied code or anything on the screen. How dark the glass is |
+| **notch** | Whether it opens by itself, how long it waits before opening and closing, leaning, music beside it |
+| **clipboard** | How many copies are kept, for how long, how much room pictures get, and apps to leave out |
+| **shelf** | How many things it holds, for how long, and how much room copies get |
+| **search** | The shortcut, finding files, the web search, forgetting what it has learned |
+| **speed** | How fast it moves, how often it measures and checks, and doing less in Low Power Mode |
+
+Anything that would throw something away says how much first, and waits for a second click. Pinned copies are never forgotten by themselves.
+
 ## Keys
 
 | Key | Does |
@@ -109,7 +125,7 @@ While something plays, the closed notch shows its cover on one side and dancing 
 | <kbd>⌘</kbd> <kbd>space</kbd> | Open or close search |
 | <kbd>↑</kbd> <kbd>↓</kbd> then <kbd>return</kbd> | Choose, then open. In the clipboard, return copies |
 | <kbd>⌘</kbd> <kbd>return</kbd> | Show the file in the Finder |
-| <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>4</kbd> | Home, clipboard, shelf, system |
+| <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>4</kbd> | Home, clipboard, shelf, system, or whichever tabs you've kept |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Settings |
 | <kbd>esc</kbd> | Clear what's typed, then close |
 
@@ -134,14 +150,14 @@ It opens and closes the panel by itself for a minute, with made-up contents, the
 ## Privacy
 
 - Everything stays on your Mac, in `~/Library/Application Support/Eave`, readable only by your account.
-- Anything a password manager marks as private is never kept.
+- Anything a password manager marks as private is never kept. You can name other apps to leave out, have copies forgotten after a day, a week or a month, or turn the history off.
 - There's no account and no tracking. The only things Eave fetches from the internet by itself are album covers, from Spotify.
 
 **To remove it,** quit Eave from its settings and put it in the Trash. Delete the folder above as well to clear your history.
 
 ## Twelve colors a year
 
-The accent changes with the month.
+The accent changes with the month. It can also follow the seasons, or macOS, or be [any color you like](#make-it-yours).
 
 <div align="center"><img src="docs/accents.svg" width="840" alt="The accent color for each month, from January's ice blue to December's coral"></div>
 

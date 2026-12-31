@@ -9,7 +9,7 @@ struct ShelfView: View {
         VStack(spacing: 8) {
             Group {
                 if shelf.items.isEmpty {
-                    EmptyNote(title: model.dropTargeted ? "Let go to keep it here" : "The shelf is empty",
+                    EmptyNote(title: shelf.refusal ?? (model.dropTargeted ? "Let go to keep it here" : "The shelf is empty"),
                               detail: "Drag files, pictures, links or text onto the notch, then drag them out wherever you need them.")
                         .padding(.horizontal, 40)
                 } else {
@@ -27,7 +27,7 @@ struct ShelfView: View {
 
             if !shelf.items.isEmpty {
                 HStack(spacing: 6) {
-                    Text(shelf.items.count == 1 ? "1 item" : "\(shelf.items.count) items").font(Theme.mono(11)).foregroundStyle(Theme.dim)
+                    Text(shelf.refusal ?? count(shelf.items.count)).font(Theme.mono(11)).foregroundStyle(shelf.refusal == nil ? Theme.dim : Theme.warning)
                     Spacer()
                     TextButton("copy all") { shelf.copy(shelf.items) }
                     TextButton("airdrop") { shelf.airDrop() }
@@ -36,6 +36,11 @@ struct ShelfView: View {
             }
         }
         .padding(.top, 14)
+    }
+
+    private func count(_ count: Int) -> String {
+        let limit = Prefs.shared.settings.shelfLimit
+        return limit > 0 ? "\(count) of \(limit)" : count == 1 ? "1 item" : "\(count) items"
     }
 }
 

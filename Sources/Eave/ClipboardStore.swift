@@ -28,13 +28,34 @@ struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// How much of what's copied is kept. Pinned items always are. For days and pictures, 0 is no limit.
+struct ClipRules: Equatable {
+    var limit = 200
+    var days = 0
+    /// Room for all the pictures together.
+    var pictureMegabytes = 0
+
+    /// What these leave no place for, in a list that has the newest first.
+    func outdated(_ items: [ClipItem], now: Date = .now, bytes: (ClipItem) -> Int) -> [ClipItem] {
+        var count = 0, room = pictureMegabytes * 1_000_000
+        return items.filter { item in
+            if item.pinned { return false }
+            if days > 0, now.timeIntervalSince(item.date) > Double(days) * 86_400 { return true }
+            count += 1
+            if count > limit { return true }
+            guard pictureMegabytes > 0, item.kind == .image else { return false }
+            room -= bytes(item)
+            return room < 0
+        }
+    }
+}
+
 /// Everything copied lately, newest first. The system has no notice for "something was copied", so this
 /// compares a counter a couple of times a second, which costs next to nothing, and less often while nobody is
 /// at the Mac to copy anything.
 @MainActor @Observable
 final class ClipboardStore {
     static let shared = ClipboardStore()
-    static let limit = 200
 
     private(set) var items: [ClipItem] = Storage.load([ClipItem].self, from: "clipboard.json") ?? []
     /// macOS can ask before an app reads the clipboard. "Always deny" leaves nothing to show.
@@ -67,16 +88,23 @@ final class ClipboardStore {
     private func watch(_ on: Bool) {
         timer?.invalidate()
         timer = nil
-        guard on else { return }
+        guard on, Prefs.shared.settings.keepsHistory else { return }
         // Any key, click or movement.
         let anything = CGEventType(rawValue: ~0)!
         let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anything) > 60
-        let timer = Timer(timeInterval: away ? 3 : 0.6, repeats: false) { _ in
+        let usual = max(Prefs.shared.settings.copyCheckEvery, Prefs.shared.isEased ? 2 : 0.2), pause = away ? max(usual, 3) : usual
+        let timer = Timer(timeInterval: pause, repeats: false) { _ in
             MainActor.assumeIsolated { ClipboardStore.shared.check(); ClipboardStore.shared.watch(true) }
         }
-        timer.tolerance = away ? 1.5 : 0.3
+        timer.tolerance = pause / 2
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// Turned on again, it starts from the next copy: whatever was copied while it was off stays unseen.
+    func historyChanged() {
+        seen = NSPasteboard.general.changeCount
+        watch(true)
     }
 
     func check() {
@@ -92,7 +120,8 @@ final class ClipboardStore {
     func read(_ board: NSPasteboard) -> ClipItem? {
         let types = board.types ?? []
         guard !types.contains(where: { Self.secret.contains($0.rawValue) }) else { return nil }
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        let settings = Prefs.shared.settings, front = NSWorkspace.shared.frontmostApplication, app = front?.localizedName ?? ""
+        if let id = front?.bundleIdentifier, settings.ignoredApps[id] != nil { return nil }
 
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             let paths = urls.map(\.path)
@@ -104,7 +133,7 @@ final class ClipboardStore {
             for type in Self.formats { if let data = board.data(forType: type), data.count < 65_536 { rich[type.rawValue] = data } }
             return ClipItem(kind: Self.isLink(text) ? .link : .text, text: text, rich: rich, app: app, key: "text:" + text)
         }
-        if let data = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }),
+        if settings.keepsPictures, let data = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }),
            data.count < 25_000_000, let rep = NSBitmapImageRep(data: data) {
             let name = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined().prefix(32) + ".png"
             let url = folder.appendingPathComponent(String(name))
@@ -131,8 +160,19 @@ final class ClipboardStore {
             items.remove(at: old)
         }
         items.insert(item, at: 0)
-        let loose = items.filter { !$0.pinned }
-        if loose.count > Self.limit { loose[Self.limit...].forEach(discard) }
+        discard(outdated(by: Prefs.shared.settings.clipRules))
+        save()
+    }
+
+    func outdated(by rules: ClipRules) -> [ClipItem] {
+        rules.outdated(items) { item in imageURL(item).map(Storage.bytes) ?? 0 }
+    }
+
+    /// Forgets what there's no longer a place for.
+    func tidy() {
+        let old = outdated(by: Prefs.shared.settings.clipRules)
+        guard !old.isEmpty else { return }
+        discard(old)
         save()
     }
 
@@ -165,20 +205,26 @@ final class ClipboardStore {
     }
 
     func remove(_ item: ClipItem) {
-        discard(item)
+        discard([item])
         save()
     }
 
     /// Clears everything that isn't pinned.
     func clear() {
-        items.filter { !$0.pinned }.forEach(discard)
+        discard(items.filter { !$0.pinned })
         save()
     }
 
-    private func discard(_ item: ClipItem) {
-        items.removeAll { $0.id == item.id }
-        if let url = imageURL(item), !items.contains(where: { $0.image == item.image }) { try? FileManager.default.removeItem(at: url) }
+    private func discard(_ old: [ClipItem]) {
+        guard !old.isEmpty else { return }
+        let ids = Set(old.map(\.id))
+        items.removeAll { ids.contains($0.id) }
+        let used = Set(items.compactMap(\.image))
+        for item in old { if let url = imageURL(item), !used.contains(url.lastPathComponent) { try? FileManager.default.removeItem(at: url) } }
     }
+
+    /// The room everything kept takes up on disk.
+    nonisolated static func bytes() -> Int { Storage.bytes(at: Storage.folder.appendingPathComponent("Clips")) + Storage.bytes(at: Storage.folder.appendingPathComponent("clipboard.json")) }
 
     /// Pinned items first, then newest first, narrowed to what was typed.
     func matching(_ query: String) -> [ClipItem] {

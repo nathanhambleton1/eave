@@ -188,6 +188,7 @@ enum Showcase {
         props.menus = false
         card = true
         for (tab, height) in [(Tab.home, 350), (.system, 350), (.clipboard, 400), (.settings, 400)] as [(Tab, CGFloat)] {
+            if tab == .settings { model.settingsPage = .look }
             notch.open(tab, byKeyboard: true)
             try? await Task.sleep(for: .seconds(0.6))
             try? await Task.sleep(for: .seconds(1.2))

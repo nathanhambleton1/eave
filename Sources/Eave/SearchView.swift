@@ -83,7 +83,7 @@ private struct ResultRow: View {
                 .font(result.kind == "answer" ? Theme.mono(17, .semibold) : .system(size: 14, weight: .medium))
                 .lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Text(confirming ? result.confirm ?? "" : result.detail)
-                .font(.system(size: 12)).foregroundStyle(confirming ? Color(hex: 0xFFD60A) : Theme.dim)
+                .font(.system(size: 12)).foregroundStyle(confirming ? Theme.warning : Theme.dim)
                 .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
             Text(result.kind).font(Theme.mono(11)).foregroundStyle(selected ? Theme.dim : Theme.faint)

@@ -14,6 +14,8 @@ struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
     var path = ""
     /// Eave's own copy, for things that never were a file on this Mac.
     var owned = false
+    /// Missing on things put down before this was kept.
+    var added: Date?
 }
 
 /// Things dropped on the notch, held until they're dragged out or removed. Files stay where they are.
@@ -23,56 +25,104 @@ final class ShelfStore {
 
     private(set) var items: [ShelfItem] = Storage.load([ShelfItem].self, from: "shelf.json") ?? []
     private(set) var thumbnails: [UUID: NSImage] = [:]
+    /// Why the last thing dropped wasn't kept, for a few seconds.
+    private(set) var refusal: String?
     @ObservationIgnored private let folder = Storage.subfolder("Shelf")
     @ObservationIgnored private let promiseQueue = OperationQueue()
 
     func add(from board: NSPasteboard) -> Bool {
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            urls.forEach { addFile($0) }
-            return true
+            // All of them, not only up to the first that's kept.
+            return urls.map { addFile($0) }.contains(true)
         }
         // Photos, Mail and browsers hand over a promise and write the file when asked.
         if let promises = board.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver], !promises.isEmpty {
+            guard hasPlace() else { return false }
             for promise in promises {
                 let place = folder.appendingPathComponent(UUID().uuidString)
                 try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
                 promise.receivePromisedFiles(atDestination: place, options: [:], operationQueue: promiseQueue) { url, error in
                     guard error == nil else { return }
-                    DispatchQueue.main.async { MainActor.assumeIsolated { ShelfStore.shared.addFile(url, owned: true) } }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { _ = ShelfStore.shared.addFile(url, owned: true) } }
                 }
             }
             return true
         }
         if let link = board.string(forType: .URL) ?? board.string(forType: .string), ClipboardStore.isLink(link) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
-            append(ShelfItem(kind: .link, name: URL(string: link)?.host ?? link, text: link))
-            return true
+            return append(ShelfItem(kind: .link, name: URL(string: link)?.host ?? link, text: link))
         }
         if let text = board.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            append(ShelfItem(kind: .text, name: String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)), text: text))
-            return true
+            return append(ShelfItem(kind: .text, name: String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)), text: text))
         }
         if let data = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
             let place = folder.appendingPathComponent(UUID().uuidString)
             try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
             let url = place.appendingPathComponent("Image.png")
             guard (try? data.write(to: url)) != nil else { return false }
-            addFile(url, owned: true)
-            return true
+            return addFile(url, owned: true)
         }
         return false
     }
 
-    func addFile(_ url: URL, owned: Bool = false) {
-        guard !items.contains(where: { self.url(for: $0)?.standardizedFileURL == url.standardizedFileURL }) else { return }
-        append(ShelfItem(kind: .file, name: url.lastPathComponent, bookmark: try? url.bookmarkData(), path: url.path, owned: owned))
+    /// Whether it's on the shelf now, even if it already was.
+    @discardableResult func addFile(_ url: URL, owned: Bool = false) -> Bool {
+        guard !items.contains(where: { self.url(for: $0)?.standardizedFileURL == url.standardizedFileURL }) else { return true }
+        if hasPlace(), !owned || fits(), append(ShelfItem(kind: .file, name: url.lastPathComponent, bookmark: try? url.bookmarkData(), path: url.path, owned: owned)) { return true }
+        // It was copied here to be kept, and it isn't going to be. Wherever it was dragged from still has it.
+        if owned, url.path.hasPrefix(folder.path + "/") { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        return false
     }
 
-    private func append(_ item: ShelfItem) {
-        if item.kind != .file, items.contains(where: { $0.text == item.text && $0.kind == item.kind }) { return }
+    private func append(_ item: ShelfItem) -> Bool {
+        if item.kind != .file, items.contains(where: { $0.text == item.text && $0.kind == item.kind }) { return true }
+        guard hasPlace() else { return false }
+        var item = item
+        item.added = .now
         items.append(item)
         Storage.save(items, to: "shelf.json")
+        return true
     }
+
+    /// A full shelf turns new things away. Making room by itself could throw out the only copy of something.
+    private func hasPlace() -> Bool {
+        let limit = Prefs.shared.settings.shelfLimit
+        if limit == 0 || items.count < limit { return true }
+        refuse("The shelf is full")
+        return false
+    }
+
+    /// Whether Eave's own copies, the newest already among them, are within what they may take up.
+    private func fits() -> Bool {
+        let limit = Prefs.shared.settings.shelfMegabytes
+        if limit == 0 || Storage.bytes(at: folder) <= limit * 1_000_000 { return true }
+        refuse("That's more than the shelf may hold")
+        return false
+    }
+
+    private func refuse(_ reason: String) {
+        refusal = reason
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { if self.refusal == reason { self.refusal = nil } } }
+    }
+
+    func outdated(days: Int, now: Date = .now) -> [ShelfItem] {
+        days == 0 ? [] : items.filter { now.timeIntervalSince($0.added ?? now) > Double(days) * 86_400 }
+    }
+
+    /// Takes off what has been there for longer than it may.
+    func tidy(now: Date = .now) {
+        let days = Prefs.shared.settings.shelfDays
+        guard days > 0 else { return }
+        if items.contains(where: { $0.added == nil }) {
+            // Counted from today, since nothing says how long they've been there.
+            for i in items.indices where items[i].added == nil { items[i].added = now }
+            Storage.save(items, to: "shelf.json")
+        }
+        outdated(days: days, now: now).forEach(remove)
+    }
+
+    /// The room Eave's own copies take up. Files dropped here stay where they are and take none.
+    nonisolated static func bytes() -> Int { Storage.bytes(at: Storage.folder.appendingPathComponent("Shelf")) }
 
     func url(for item: ShelfItem) -> URL? {
         switch item.kind {

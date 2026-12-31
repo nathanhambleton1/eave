@@ -16,7 +16,7 @@ enum Tab: String, CaseIterable {
         case .clipboard: 336
         case .shelf: 178
         case .system: 272
-        case .settings: 268
+        case .settings: 336
         case .search: 64
         }
     }
@@ -41,6 +41,9 @@ final class NotchModel {
     /// Opened from the keyboard: stays until dismissed, whatever the mouse does.
     var byKeyboard = false
     var dropTargeted = false
+    /// Where it was left, for those who want to come back to that.
+    @ObservationIgnored var lastTab = Tab.home
+    var settingsPage = SettingsPage.general
     var shortcut = "⌘space"
     var searchHeight: CGFloat = 64
 
@@ -66,13 +69,20 @@ final class NotchModel {
     var notch = CGSize(width: 185, height: 33)
     var hasNotch = true
 
-    var showsMusic: Bool { hasNotch && Prefs.shared.showMusicBesideNotch && Music.shared.isPlaying }
+    var showsMusic: Bool { hasNotch && Prefs.shared.settings.showMusicBesideNotch && Music.shared.isPlaying }
 
     /// How far the music's cover and bars reach out on each side of the closed notch.
     var wing: CGFloat { notch.height + 4 }
 
     var closedSize: CGSize {
         CGSize(width: notch.width + (showsMusic ? wing * 2 : 0) + Self.closedFlare * 2, height: hasNotch ? notch.height : 3)
+    }
+
+    /// What opens when nothing in particular was asked for.
+    var firstTab: Tab {
+        let settings = Prefs.shared.settings
+        let wanted = settings.opensTo == "last" ? lastTab : Tab(rawValue: settings.opensTo) ?? .home
+        return settings.tabs.contains(wanted) ? wanted : .home
     }
 
     var openSize: CGSize { openSize(for: tab) }

@@ -55,13 +55,13 @@ final class Motion: NSObject {
     var pullX = Spring(0), pullY = Spring(0), along = Spring(0.5)
     /// Called once everything has come to rest.
     var onRest: () -> Void = {}
-    /// 1 except while being filmed, when time runs slower so each frame can be looked at.
+    /// How much longer everything takes, as chosen in the settings. While being filmed, long enough to look at each frame.
     var slowness = 1.0
 
     private weak var view: NSView?
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
-    private var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Prefs.shared.settings.pace == .none }
 
     init(view: NSView) { self.view = view }
 

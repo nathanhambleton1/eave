@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if Benchmark.requested { Benchmark.run() } else if Showcase.requested { Showcase.run() } else { Snapshots.run() }
             return
         }
+        Prefs.shared.start()
         Music.shared.start()
         ClipboardStore.shared.start()
         AppIndex.shared.refresh()
@@ -50,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening the app again while it's running shows the panel, since there is no icon in the Dock.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        NotchController.shared.open(.home, byKeyboard: true)
+        NotchController.shared.open(NotchModel.shared.firstTab, byKeyboard: true)
         return false
     }
 

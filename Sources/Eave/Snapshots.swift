@@ -64,12 +64,34 @@ enum Snapshots {
                     }
                     try? await Task.sleep(for: .seconds(tab == .system ? 2.4 : 0.9))
                     capture("\(tab.rawValue)-\(name)")
+                    if tab == .settings { await turnPages(name) }
                 }
                 NotchController.shared.close()
                 try? await Task.sleep(for: .seconds(0.8))
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Every page of the settings, and every way to choose a color.
+    private static func turnPages(_ name: String) async {
+        func show(_ page: SettingsPage, _ what: String) async {
+            NotchModel.shared.settingsPage = page
+            try? await Task.sleep(for: .seconds(0.5))
+            capture("settings-\(what)-\(name)")
+        }
+        for page in SettingsPage.allCases { await show(page, page.rawValue) }
+        for accent in Settings.Accent.allCases {
+            Prefs.shared.settings.accent = accent
+            if accent == .custom { Prefs.shared.settings.customColor = 0x7A5CFF }
+            await show(.look, "look-\(accent.rawValue)")
+        }
+        for glass in Settings.Glass.allCases {
+            Prefs.shared.settings.glass = glass
+            await show(.speed, "glass-\(glass.rawValue)")
+        }
+        Prefs.shared.reset()
+        NotchModel.shared.settingsPage = .general
     }
 
     private static func film(_ name: String, seconds: Double) async {

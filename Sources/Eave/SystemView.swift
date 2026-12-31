@@ -49,7 +49,7 @@ struct SystemView: View {
                 Text(text)
             }
             .font(Theme.mono(12, .medium))
-            CellBar(value: value, cells: 36, height: 12, color: value > 0.85 ? Color(hex: 0xFFD60A) : Theme.accent)
+            CellBar(value: value, cells: 36, height: 12, color: value > 0.85 ? Theme.warning : Theme.accent)
         }
         .frame(height: 44, alignment: .top)
         .accessibilityElement(children: .combine)

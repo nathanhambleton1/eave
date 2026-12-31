@@ -24,6 +24,8 @@ final class NotchController: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private var incomingDrag = false
     private var closing = false
+    /// Stays open while a color is picked from somewhere else on the screen.
+    private var pickingColor = false
 
     func start() {
         let host = NSHostingView(rootView: RootView().environment(model))
@@ -45,6 +47,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NotchController.shared.goHome() }
         }
+        motion.slowness = Prefs.shared.settings.pace.slowness
         motion.onRest = { [weak self] in self?.settle() }
         goHome()
         panel.orderFrontRegardless()
@@ -65,7 +68,7 @@ final class NotchController: NSObject, NSWindowDelegate {
             model.session += 1
             // Straight to what's wanted, not from home to there while the panel opens.
             instantly { model.tab = tab }
-            if !Snapshots.requested { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            if !Snapshots.requested, Prefs.shared.settings.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         }
         let target = model.openSize(for: tab)
         makeRoom(for: sharesRoom(tab) ? sharedRoom : target)
@@ -95,6 +98,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         if panel.isKeyWindow { panel.orderOut(nil); panel.orderFrontRegardless() }
         model.dropTargeted = false
         model.byKeyboard = false
+        if Tab.main.contains(model.tab) { model.lastTab = model.tab }
         makeRoom(for: model.closedSize)
         model.isOpen = false
         motion.retract(to: model.closedSize)
@@ -129,7 +133,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         if notch.insetBy(dx: 0, dy: -1).contains(point) {
             mouse = .touching
         } else {
-            mouse = model.hasNotch && nearbyRect.contains(point) ? .near : .away
+            mouse = model.hasNotch && Prefs.shared.settings.leans && nearbyRect.contains(point) ? .near : .away
         }
         if mouse == .near {
             makeRoom(for: model.closedSize)
@@ -142,7 +146,7 @@ final class NotchController: NSObject, NSWindowDelegate {
     }
 
     private func touched() {
-        guard !Snapshots.requested, Prefs.shared.openOnHover, NSEvent.pressedMouseButtons == 0 else { return }
+        guard !Snapshots.requested, Prefs.shared.settings.openOnHover, NSEvent.pressedMouseButtons == 0 else { return }
         if model.hasNotch {
             makeRoom(for: model.closedSize)
             motion.swell(model.closedSize, true)
@@ -152,14 +156,13 @@ final class NotchController: NSObject, NSWindowDelegate {
             guard let self, !self.model.isOpen else { return }
             self.hoverWork = nil
             if self.rect(for: self.model.closedSize).insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) {
-                self.open(.home)
+                self.open(self.model.firstTab)
             } else {
                 self.letGo()
             }
         }
         hoverWork = work
-        // Long enough that a mouse passing through to the menu bar doesn't set it off.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Prefs.shared.settings.hoverDelay, execute: work)
     }
 
     private func letGo() {
@@ -171,7 +174,7 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     /// How far around the closed notch the mouse is felt.
     private var nearbyRect: NSRect {
-        let reach = model.hasNotch ? NotchShape.Reach.range : 1
+        let reach = model.hasNotch && Prefs.shared.settings.leans ? NotchShape.Reach.range : 1
         return rect(for: model.closedSize).insetBy(dx: -reach, dy: -reach)
     }
 
@@ -224,10 +227,10 @@ final class NotchController: NSObject, NSWindowDelegate {
         let inside = rect(for: model.openSize).insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation)
         // A button held since before the mouse left means scrubbing, or dragging something out.
         let busy = incomingDrag || (NSEvent.pressedMouseButtons != 0 && outsideSince == nil)
-        if inside || busy || model.byKeyboard || Snapshots.requested {
+        if inside || busy || pickingColor || model.byKeyboard || Snapshots.requested {
             outsideSince = nil
         } else if let since = outsideSince {
-            if Date().timeIntervalSince(since) > 0.25 { close() }
+            if Date().timeIntervalSince(since) > Prefs.shared.settings.closeDelay { close() }
         } else {
             outsideSince = Date()
         }
@@ -240,7 +243,24 @@ final class NotchController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if model.isOpen, model.byKeyboard { close() }
+        if model.isOpen, model.byKeyboard, !pickingColor { close() }
+    }
+
+    /// The system's magnifying glass, for taking the accent from anything on the screen.
+    func pickColor() {
+        guard !pickingColor else { return }
+        pickingColor = true
+        NSColorSampler().show { color in
+            MainActor.assumeIsolated {
+                let me = NotchController.shared
+                me.pickingColor = false
+                if let color { Prefs.shared.settings.customColor = Palette.hex(color) }
+                // The mouse is somewhere else by now, so it waits for a click elsewhere or escape instead.
+                guard me.model.isOpen else { return }
+                me.model.byKeyboard = true
+                me.panel.makeKeyAndOrderFront(nil)
+            }
+        }
     }
 
     // MARK: Geometry
@@ -259,7 +279,7 @@ final class NotchController: NSObject, NSWindowDelegate {
     /// These keep the window at the tallest one's size, so that going from one to another doesn't resize it: that means
     /// waiting for the system, right as the glass starts to move. Clicks go through the part that's clear. The shelf
     /// isn't one of them, so nothing clear is in the way of what's dragged out of it.
-    private func sharesRoom(_ tab: Tab) -> Bool { !incomingDrag && (tab == .home || tab == .clipboard || tab == .system) }
+    private func sharesRoom(_ tab: Tab) -> Bool { !incomingDrag && (tab == .home || tab == .clipboard || tab == .system || tab == .settings) }
     private var sharedRoom: CGSize { model.openSize(for: .clipboard) }
 
     private func settle() {

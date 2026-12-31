@@ -39,8 +39,9 @@ final class SystemStats {
         processes.reset()
         sample()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if self.timer != nil { self.sample() } }
-        let timer = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { SystemStats.shared.sample() } }
-        timer.tolerance = 0.1
+        let pause = max(Prefs.shared.settings.readingsEvery, Prefs.shared.isEased ? 5 : 0.5)
+        let timer = Timer(timeInterval: pause, repeats: true) { _ in MainActor.assumeIsolated { SystemStats.shared.sample() } }
+        timer.tolerance = pause / 10
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -284,6 +285,9 @@ enum Format {
         let gb = bytes / 1_073_741_824
         return gb >= 1 ? String(format: gb >= 100 ? "%.0f GB" : "%.1f GB", gb) : String(format: "%.0f MB", bytes / 1_048_576)
     }
+
+    /// As the Finder counts, in thousands.
+    static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
     static func rate(_ bytes: Double) -> String {
         if bytes >= 1_000_000 { return String(format: bytes >= 100_000_000 ? "%.0f MB/s" : "%.1f MB/s", bytes / 1_000_000) }

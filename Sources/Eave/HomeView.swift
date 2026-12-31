@@ -166,7 +166,7 @@ private struct Meters: View {
     private func row(_ name: String, _ value: Double, _ text: String) -> some View {
         HStack(spacing: 0) {
             Text(name).foregroundStyle(Theme.dim).frame(width: 34, alignment: .leading)
-            CellBar(value: value, cells: 18, height: 9, color: value > 0.85 ? Color(hex: 0xFFD60A) : Theme.accent)
+            CellBar(value: value, cells: 18, height: 9, color: value > 0.85 ? Theme.warning : Theme.accent)
             Text(text).frame(width: 42, alignment: .trailing)
         }
         .frame(maxHeight: .infinity)

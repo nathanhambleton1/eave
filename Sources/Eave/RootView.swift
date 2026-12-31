@@ -9,13 +9,13 @@ struct RootView: View {
         // What's inside never moves; the outline is a window that opens over it. Laying the contents out again in the
         // outline's new size for every frame would be most of the work of opening.
         let opening = Hanging(shape: shape, size: CGSize(width: max(now.width, 1), height: max(now.height, 1)))
-        let slowness = NotchController.shared.motion.slowness
+        let slowness = NotchController.shared.motion.slowness, glass = Prefs.shared.settings.glass
         ZStack(alignment: .top) {
             if model.glassy {
                 ZStack {
-                    Color.clear.glassEffect(.regular.tint(.black.opacity(0.18)), in: shape)
-                    InkCloud(notch: model.notch).clipShape(shape)
-                    Rim(shape: shape, glint: now.glint).opacity(1 - now.ink)
+                    Color.clear.glassEffect(.regular.tint(.black.opacity(glass.tint)), in: shape)
+                    InkCloud(notch: model.notch, glass: glass).clipShape(shape)
+                    Rim(shape: shape, glint: now.glint, accent: Theme.accentHex).opacity(1 - now.ink)
                 }
                 .frame(width: opening.size.width, height: opening.size.height)
             }
@@ -51,6 +51,17 @@ struct RootView: View {
     }
 }
 
+private extension Settings.Glass {
+    var tint: Double {
+        switch self { case .clear: 0.08; case .normal: 0.18; case .dark: 0.40 }
+    }
+
+    /// The black over it at the top and at the bottom, which keeps text readable over a white page whatever the glass picks up.
+    var shade: (top: CGFloat, bottom: CGFloat) {
+        switch self { case .clear: (0.34, 0.20); case .normal: (0.44, 0.32); case .dark: (0.68, 0.60) }
+    }
+}
+
 /// The outline at its own size, hanging from the top middle of whatever it's given.
 private struct Hanging: Shape {
     let shape: NotchShape
@@ -83,22 +94,23 @@ private struct Surfacing: ViewModifier {
 /// to be painted again for every frame of the panel opening, and that took longer than everything else put together.
 private struct InkCloud: NSViewRepresentable {
     let notch: CGSize
+    let glass: Settings.Glass
 
-    func makeNSView(context: Context) -> InkView { InkView(notch: notch) }
-    func updateNSView(_ view: InkView, context: Context) { view.notch = notch }
+    func makeNSView(context: Context) -> InkView { InkView(notch: notch, glass: glass) }
+    func updateNSView(_ view: InkView, context: Context) { (view.notch, view.glass) = (notch, glass) }
 
     final class InkView: NSView {
         var notch: CGSize { didSet { if notch != oldValue { needsLayout = true } } }
+        var glass: Settings.Glass { didSet { if glass != oldValue { darken() } } }
         private let shade = CAGradientLayer(), cloud = CAGradientLayer()
 
-        init(notch: CGSize) {
-            self.notch = notch
+        init(notch: CGSize, glass: Settings.Glass) {
+            (self.notch, self.glass) = (notch, glass)
             super.init(frame: .zero)
             wantsLayer = true
             layerContentsRedrawPolicy = .never
             func black(_ opacity: CGFloat) -> CGColor { CGColor(gray: 0, alpha: opacity) }
-            // Keeps text readable over a white page, whatever the glass picks up.
-            shade.colors = [black(0.44), black(0.32)]
+            darken()
             shade.startPoint = CGPoint(x: 0.5, y: 0)
             shade.endPoint = CGPoint(x: 0.5, y: 1)
             cloud.type = .radial
@@ -111,6 +123,8 @@ private struct InkCloud: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private func darken() { shade.colors = [glass.shade.top, glass.shade.bottom].map { CGColor(gray: 0, alpha: $0) } }
 
         override func layout() {
             super.layout()
@@ -136,30 +150,28 @@ private struct InkCloud: NSViewRepresentable {
 private struct Rim: NSViewRepresentable {
     let shape: NotchShape
     var glint: Double
+    let accent: UInt32
 
-    func makeNSView(context: Context) -> RimView { RimView() }
-    func updateNSView(_ view: RimView, context: Context) { view.show(shape, glint) }
+    func makeNSView(context: Context) -> RimView { RimView(accent: accent) }
+    func updateNSView(_ view: RimView, context: Context) { view.accent = accent; view.show(shape, glint) }
 
     final class RimView: NSView {
         private let rim = CAGradientLayer(), rimLine = CAShapeLayer()
         private let shine = CAGradientLayer(), shineLine = CAShapeLayer(), haze = CAGradientLayer(), hazeLine = CAShapeLayer()
         private var shape = NotchShape(flare: 0, corner: 0), glint = 0.0
+        var accent: UInt32 { didSet { if accent != oldValue { color() } } }
         /// The outline sags, swings and flares past its frame.
         private static let room: CGFloat = 80
 
-        init() {
+        init(accent: UInt32) {
+            self.accent = accent
             super.init(frame: .zero)
             wantsLayer = true
             layerContentsRedrawPolicy = .never
             rim.colors = [0, 0.16, 0.55].map { CGColor(gray: 1, alpha: $0) }
             rim.startPoint = CGPoint(x: 0.5, y: 0)
             rim.endPoint = CGPoint(x: 0.5, y: 1)
-            let accent = NSColor(Theme.accent)
-            let clear = accent.withAlphaComponent(0).cgColor
-            shine.colors = [clear, CGColor(gray: 1, alpha: 0.75), clear, clear, CGColor(gray: 1, alpha: 0.75), clear]
-            // Wide and faint around thin and bright passes for a blur, and costs nothing.
-            let soft = accent.withAlphaComponent(0.28).cgColor
-            haze.colors = [clear, soft, clear, clear, soft, clear]
+            color()
             for (light, line, width) in [(rim, rimLine, 1.0), (haze, hazeLine, 5.0), (shine, shineLine, 2.0)] {
                 line.fillColor = nil
                 line.strokeColor = .black
@@ -176,6 +188,14 @@ private struct Rim: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private func color() {
+            let accent = NSColor(Color(hex: accent)), clear = accent.withAlphaComponent(0).cgColor
+            shine.colors = [clear, CGColor(gray: 1, alpha: 0.75), clear, clear, CGColor(gray: 1, alpha: 0.75), clear]
+            // Wide and faint around thin and bright passes for a blur, and costs nothing.
+            let soft = accent.withAlphaComponent(0.28).cgColor
+            haze.colors = [clear, soft, clear, clear, soft, clear]
+        }
 
         func show(_ shape: NotchShape, _ glint: Double) {
             guard shape != self.shape || glint != self.glint else { return }
@@ -278,7 +298,7 @@ private struct TopBar: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 1) {
-                ForEach(Tab.main, id: \.self) { tab in TabButton(tab: tab, glass: glass) }
+                ForEach(Prefs.shared.settings.tabs, id: \.self) { tab in TabButton(tab: tab, glass: glass) }
             }
             .animation(.smooth(duration: 0.28 * NotchController.shared.motion.slowness), value: model.tab)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -397,12 +417,12 @@ private struct MusicWings: View {
     @Environment(NotchModel.self) private var model
 
     var body: some View {
-        let music = Music.shared
+        let music = Music.shared, prefs = Prefs.shared
         if model.showsMusic {
             HStack(spacing: 0) {
                 Cover(image: music.artwork, size: model.notch.height - 12, corner: 5)
                 Spacer(minLength: 0)
-                Bars(color: NSColor(Theme.accent), moving: !model.isOpen).frame(width: 18, height: 13)
+                Bars(color: Theme.accentHex, moving: !model.isOpen && prefs.settings.barsDance && !prefs.isEased).frame(width: 18, height: 13)
             }
             .padding(.horizontal, NotchModel.closedFlare + 9)
             .frame(width: model.closedSize.width, height: model.notch.height)
@@ -437,14 +457,15 @@ struct Cover: View {
 /// Bars that rise and fall while something plays. Core Animation runs them, so the app itself does nothing, and
 /// they hold still while the panel covers them.
 struct Bars: NSViewRepresentable {
-    let color: NSColor
+    let color: UInt32
     var moving = true
 
     func makeNSView(context: Context) -> BarsView { BarsView(color: color) }
-    func updateNSView(_ view: BarsView, context: Context) { view.moving = moving }
+    func updateNSView(_ view: BarsView, context: Context) { (view.moving, view.color) = (moving, color) }
 
     final class BarsView: NSView {
         var moving = true { didSet { if moving != oldValue { hold(!moving) } } }
+        var color: UInt32 { didSet { if color != oldValue { bars.forEach { $0.backgroundColor = NSColor(Color(hex: color)).cgColor } } } }
         private var bars: [CALayer] = []
         /// How high each bar goes, and how long it takes to get through the list. No two take the same time, so
         /// together they only repeat every eight seconds. Each ends where it starts, so there's no jump when it goes round.
@@ -453,13 +474,14 @@ struct Bars: NSViewRepresentable {
             ([0.5, 1.0, 0.3, 0.65, 0.9, 0.4, 0.8, 0.5], 8.0 / 3), ([0.7, 0.3, 0.9, 0.45, 0.25, 0.7, 1.0, 0.7], 4.0 / 3),
         ]
 
-        init(color: NSColor) {
+        init(color: UInt32) {
+            self.color = color
             super.init(frame: .zero)
             wantsLayer = true
             layerContentsRedrawPolicy = .never
             for _ in Self.tunes {
                 let bar = CALayer()
-                bar.backgroundColor = color.cgColor
+                bar.backgroundColor = NSColor(Color(hex: color)).cgColor
                 bar.anchorPoint = CGPoint(x: 0.5, y: 0)
                 layer?.addSublayer(bar)
                 bars.append(bar)

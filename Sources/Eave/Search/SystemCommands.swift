@@ -23,7 +23,7 @@ enum SystemCommands {
         .init(id: "cmd.system", name: "System monitor", detail: "Processor, graphics, memory and network", symbol: "cpu", words: ["cpu", "gpu", "memory", "ram", "network", "activity"]) {
             NotchController.shared.open(.system, byKeyboard: true)
         },
-        .init(id: "cmd.settings", name: "Eave settings", detail: "Startup, shortcut and clipboard", symbol: "gearshape", words: ["preferences"]) {
+        .init(id: "cmd.settings", name: "Eave settings", detail: "Colors, limits, shortcut and speed", symbol: "gearshape", words: ["preferences", "accent color", "theme"]) {
             NotchController.shared.open(.settings, byKeyboard: true)
         },
         .init(id: "cmd.playpause", name: "Play or pause music", detail: "Whatever is in the notch", symbol: "playpause", words: ["resume", "stop", "song"]) { Music.shared.playPause() },

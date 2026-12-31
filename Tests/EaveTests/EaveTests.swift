@@ -116,14 +116,14 @@ import Testing
     }
 
     @Test func orderPinsAndLimit() {
-        let store = ClipboardStore.shared
+        let store = ClipboardStore.shared, limit = Settings().clipLimit
         store.items.forEach(store.remove)
-        for i in 0..<(ClipboardStore.limit + 5) { store.add(ClipItem(kind: .text, text: "item \(i)", key: "text:item \(i)")) }
-        #expect(store.items.count == ClipboardStore.limit)
-        #expect(store.items.first?.text == "item \(ClipboardStore.limit + 4)")
+        for i in 0..<(limit + 5) { store.add(ClipItem(kind: .text, text: "item \(i)", key: "text:item \(i)")) }
+        #expect(store.items.count == limit)
+        #expect(store.items.first?.text == "item \(limit + 4)")
         // Copying something old again moves it up instead of repeating it.
         store.add(ClipItem(kind: .text, text: "item 100", key: "text:item 100"))
-        #expect(store.items.count == ClipboardStore.limit && store.items.first?.text == "item 100")
+        #expect(store.items.count == limit && store.items.first?.text == "item 100")
         store.togglePin(store.items[50])
         let pinned = store.matching("").first
         #expect(pinned?.pinned == true)
@@ -149,6 +149,129 @@ import Testing
         #expect(shelf.items.map(\.kind) == [.file, .text])
         shelf.clear()
         #expect(shelf.items.isEmpty && FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aStricterLimitForgetsTheOldestAndNeverWhatsPinned() {
+        let store = ClipboardStore.shared
+        defer { Prefs.shared.reset(); store.items.forEach(store.remove) }
+        store.items.forEach(store.remove)
+        for i in 0..<80 { store.add(ClipItem(kind: .text, text: "item \(i)", key: "text:item \(i)")) }
+        store.togglePin(store.items.last!)
+        #expect(store.outdated(by: ClipRules(limit: 50)).count == 29)
+        #expect(store.items.count == 80)  // asking changes nothing
+        Prefs.shared.settings.clipLimit = 50
+        #expect(store.items.count == 51 && store.items.first?.text == "item 79" && store.items.last?.text == "item 0")
+    }
+
+    @Test func forgetsByAgeAndByRoomForPictures() {
+        func item(_ name: String, days: Double, _ kind: ClipItem.Kind = .text, pinned: Bool = false) -> ClipItem {
+            ClipItem(date: Date(timeIntervalSinceNow: -days * 86_400), kind: kind, text: name, pinned: pinned, key: name)
+        }
+        let items = [item("new", days: 0), item("photo 1", days: 1, .image), item("photo 2", days: 2, .image), item("old", days: 9), item("pinned", days: 90, pinned: true)]
+        func gone(_ rules: ClipRules) -> [String] { rules.outdated(items) { _ in 60_000_000 }.map(\.text) }
+        #expect(gone(ClipRules()) == [])
+        #expect(gone(ClipRules(days: 7)) == ["old"])
+        #expect(gone(ClipRules(pictureMegabytes: 100)) == ["photo 2"])
+        #expect(gone(ClipRules(limit: 1)) == ["photo 1", "photo 2", "old"])
+    }
+
+    @Test func leavesPicturesOutWhenAsked() throws {
+        let b = board()
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
+                                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        b.setData(rep.representation(using: .png, properties: [:]), forType: .png)
+        defer { Prefs.shared.reset() }
+        Prefs.shared.settings.keepsPictures = false
+        #expect(ClipboardStore.shared.read(b) == nil)
+    }
+
+    @Test func aFullShelfTurnsThingsAway() {
+        let shelf = ShelfStore.shared
+        defer { Prefs.shared.reset(); shelf.clear() }
+        shelf.clear()
+        Prefs.shared.settings.shelfLimit = 2
+        func drop(_ text: String) -> Bool { let b = board(); b.setString(text, forType: .string); return shelf.add(from: b) }
+        #expect(drop("one") && drop("two") && !drop("three") && shelf.refusal != nil)
+        #expect(drop("one"))  // there already
+        #expect(shelf.items.map(\.text) == ["one", "two"])
+        // A smaller shelf doesn't lose what's on it.
+        Prefs.shared.settings.shelfLimit = 1
+        #expect(shelf.items.count == 2)
+        // After a week, and not before.
+        Prefs.shared.settings.shelfDays = 7
+        shelf.tidy(now: Date(timeIntervalSinceNow: 6 * 86_400))
+        #expect(shelf.items.count == 2)
+        shelf.tidy(now: Date(timeIntervalSinceNow: 8 * 86_400))
+        #expect(shelf.items.isEmpty)
+    }
+
+    @Test func readsShelvesFromBeforeDatesWereKept() throws {
+        let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"text","name":"a","text":"a","path":"","owned":false}]"#
+        #expect(try JSONDecoder().decode([ShelfItem].self, from: Data(old.utf8)).first?.added == nil)
+    }
+}
+
+@MainActor @Suite struct SettingsTests {
+    @Test func savesEachUnderItsOwnName() throws {
+        let name = "eave-tests-\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        store.set(false, forKey: "openOnHover")  // from before there were this many
+        let prefs = Prefs(store: store)
+        #expect(!prefs.settings.openOnHover && prefs.settings.clipLimit == 200)
+        prefs.settings.accent = .custom
+        prefs.settings.customColor = 0x5EE08A
+        prefs.settings.ignoredApps = ["com.example.bank": "Bank"]
+        #expect(prefs.accentHex == 0x5EE08A && store.object(forKey: "clipLimit") == nil)
+        #expect(Prefs(store: store).settings == prefs.settings)
+        prefs.reset()
+        #expect(Prefs(store: store).settings == Settings())
+    }
+
+    @Test func ignoresNonsense() {
+        let settings = Settings(saved: ["accent": "plaid", "clipLimit": "many", "leans": false, "somethingElse": 3])
+        var expected = Settings()
+        expected.leans = false
+        #expect(settings == expected)
+    }
+
+    @Test func hiddenTabsAndWhereItOpens() {
+        var settings = Settings()
+        settings.hiddenTabs = ["shelf", "home"]
+        #expect(settings.tabs == [.home, .clipboard, .system])
+    }
+
+    @Test func searchesWithAnyEngine() {
+        for engine in Settings.Engine.allCases { #expect(engine.url(for: "a b&c")?.absoluteString.hasSuffix("?q=a%20b%26c") == true) }
+    }
+
+    @Test func colorsFollowTheCalendar() {
+        func day(_ month: Int) -> Date { Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: month, day: 15))! }
+        #expect([12, 2, 3, 6, 9, 11].map { Palette.Season(day($0), southern: false) } == [.winter, .winter, .spring, .summer, .autumn, .autumn])
+        #expect([12, 6, 9].map { Palette.Season(day($0), southern: true) } == [.summer, .winter, .spring])
+        var settings = Settings()
+        #expect(Palette.accent(for: settings, on: day(1)) == Palette.months[0] && Palette.accent(for: settings, on: day(12)) == Palette.months[11])
+        settings.accent = .season
+        settings.southern = false
+        #expect(Palette.accent(for: settings, on: day(7)) == Palette.Season.summer.hex)
+    }
+
+    @Test func colorsStayReadable() {
+        // The ones that come with it are left exactly as they are.
+        for hex in Palette.months + Palette.Season.allCases.map(\.hex) { #expect(Palette.readable(hex) == hex) }
+        for hex: UInt32 in [0x000000, 0x0000FF, 0x1B1B4B, 0x800000] { #expect(Palette.luminance(Palette.readable(hex)) >= 0.30) }
+    }
+
+    @Test func colorsSurviveTheSliders() {
+        for hex in Palette.months + [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF, 0x000000, 0x123456] {
+            let w = Palette.wheel(hex)
+            #expect(Palette.hex(hue: w.hue, strength: w.strength, brightness: w.brightness) == hex)
+        }
+        #expect(Palette.hex(hue: 1, strength: 1, brightness: 1) == 0xFF0000)
+    }
+
+    @Test func readsColorCodes() {
+        #expect(Palette.parse(" #ff7B72\n") == 0xFF7B72 && Palette.parse("f77") == 0xFF7777)
+        for text in ["", "#", "red", "#12345", "#12345678", "+12345"] { #expect(Palette.parse(text) == nil) }
     }
 }
 

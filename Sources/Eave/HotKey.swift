@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import os
 
 /// The search shortcut. Command-Space, unless Spotlight, Raycast or Alfred already has it: then Option-Space
-/// until it's free, so one key press never opens both.
+/// until it's free, so one key press never opens both. The settings can keep it on Option-Space.
 @MainActor
 final class HotKey {
     static let shared = HotKey()
@@ -42,10 +42,11 @@ final class HotKey {
         let shortcuts = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString) as? [String: Any]
         let running = Self.rivals.first { id, _ in NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { !$0.isTerminated } }
         rival = running?.value ?? (Self.spotlightHasCommandSpace(shortcuts) ? "Spotlight" : nil)
-        guard ref == nil || usesCommand == (rival != nil) else { return }
+        let command = rival == nil && Prefs.shared.settings.shortcut == .automatic
+        guard ref == nil || usesCommand != command else { return }
         if let ref { UnregisterEventHotKey(ref) }
         ref = nil
-        usesCommand = rival == nil
+        usesCommand = command
         let status = RegisterEventHotKey(UInt32(kVK_Space), UInt32(usesCommand ? cmdKey : optionKey),
                                          EventHotKeyID(signature: 0x45415645, id: 1), GetApplicationEventTarget(), 0, &ref)
         registered = status == noErr
