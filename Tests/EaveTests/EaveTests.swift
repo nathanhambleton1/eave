@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Ledge
+@testable import Eave
 
 @Suite struct CalculatorTests {
     @Test(arguments: [
@@ -134,7 +134,7 @@ import Testing
     @Test func shelfHoldsFilesWithoutMovingThem() throws {
         let shelf = ShelfStore.shared
         shelf.clear()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ledge-\(UUID()).txt")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("eave-\(UUID()).txt")
         try Data("x".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let b = board()

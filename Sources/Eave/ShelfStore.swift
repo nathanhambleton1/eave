@@ -12,7 +12,7 @@ struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
     /// Finds the file again after it has been moved or renamed.
     var bookmark: Data?
     var path = ""
-    /// Ledge's own copy, for things that never were a file on this Mac.
+    /// Eave's own copy, for things that never were a file on this Mac.
     var owned = false
 }
 
@@ -121,7 +121,7 @@ final class ShelfStore {
     func remove(_ item: ShelfItem) {
         items.removeAll { $0.id == item.id }
         thumbnails[item.id] = nil
-        // Only ever Ledge's own copy; a file that was dropped here stays where it is.
+        // Only ever Eave's own copy; a file that was dropped here stays where it is.
         if item.owned, item.path.hasPrefix(folder.path + "/") {
             try? FileManager.default.removeItem(at: URL(fileURLWithPath: item.path).deletingLastPathComponent())
         }

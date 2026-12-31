@@ -28,7 +28,7 @@ final class Prefs {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            NSLog("Ledge: could not change open at login: \(error.localizedDescription)")
+            NSLog("Eave: could not change open at login: \(error.localizedDescription)")
         }
         refreshLogin()
     }
@@ -43,10 +43,10 @@ final class Prefs {
 enum Storage {
     static let folder: URL = {
         // Tests and design snapshots get a throwaway folder, so they can never touch the real history.
-        let real = Bundle.main.bundleIdentifier == "com.hambleton.ledge" && !Snapshots.requested
+        let real = Bundle.main.bundleIdentifier == "com.hambleton.eave" && !Snapshots.requested
         let base = real
-            ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Ledge")
-            : FileManager.default.temporaryDirectory.appendingPathComponent("Ledge-\(ProcessInfo.processInfo.processIdentifier)")
+            ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Eave")
+            : FileManager.default.temporaryDirectory.appendingPathComponent("Eave-\(ProcessInfo.processInfo.processIdentifier)")
         make(base)
         return base
     }()
@@ -66,7 +66,7 @@ enum Storage {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    private static let queue = DispatchQueue(label: "ledge.storage", qos: .utility)
+    private static let queue = DispatchQueue(label: "eave.storage", qos: .utility)
 
     static func save<T: Encodable & Sendable>(_ value: T, to name: String) {
         let url = folder.appendingPathComponent(name)

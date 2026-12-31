@@ -63,7 +63,7 @@ final class NotchContainer: NSView {
     override func mouseEntered(with event: NSEvent) { onEnter() }
     override func mouseExited(with event: NSEvent) { onExit() }
 
-    /// Things dragged out of Ledge shouldn't land back on it.
+    /// Things dragged out of Eave shouldn't land back on it.
     private func isOwn(_ info: NSDraggingInfo) -> Bool { info.draggingSource != nil }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

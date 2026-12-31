@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Prefs.shared.registerAtFirstLaunch()
     }
 
-    /// ledge://clipboard, ledge://search?q=notes and so on. These only ever open the panel; nothing runs by itself.
+    /// eave://clipboard, eave://search?q=notes and so on. These only ever open the panel; nothing runs by itself.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first, let tab = Tab(rawValue: url.host ?? "") else { return }
         NotchController.shared.open(tab, byKeyboard: true)

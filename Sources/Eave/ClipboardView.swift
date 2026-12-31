@@ -53,7 +53,7 @@ struct ClipboardView: View {
 
             if items.isEmpty {
                 if ClipboardStore.shared.denied {
-                    EmptyNote(title: "Ledge can't read the clipboard", detail: "Allow it in System Settings, Privacy & Security, Paste from Other Apps.")
+                    EmptyNote(title: "Eave can't read the clipboard", detail: "Allow it in System Settings, Privacy & Security, Paste from Other Apps.")
                 } else if list.query.isEmpty {
                     EmptyNote(title: "Nothing copied yet", detail: "Copy something and it's kept here. Passwords are skipped.")
                 } else {

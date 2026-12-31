@@ -1,9 +1,9 @@
-# Ledge
+# Eave
 
 The Dynamic Island, for a Mac's notch. Move the mouse to the notch and glass pours out of it with your music,
 your Mac's vitals, everything you copied, and a shelf for files. Press the shortcut and it's a launcher.
 
-![Ledge open under the notch](docs/home.png)
+![Eave open under the notch](docs/home.png)
 
 ## What's in it
 
@@ -43,9 +43,9 @@ That builds the app, puts it in `/Applications`, opens it, and has it open at lo
 | ⌘, | Settings |
 | esc | Clear what's typed, then close |
 
-`open ledge://clipboard` (or `home`, `shelf`, `system`, `settings`, `search?q=notes`) opens a tab from anywhere, such as Shortcuts.
+`open eave://clipboard` (or `home`, `shelf`, `system`, `settings`, `search?q=notes`) opens a tab from anywhere, such as Shortcuts.
 
-Something not working? `/Applications/Ledge.app/Contents/MacOS/Ledge --status` says what macOS is allowing.
+Something not working? `/Applications/Eave.app/Contents/MacOS/Eave --status` says what macOS is allowing.
 
 ## Light on the Mac
 
@@ -55,17 +55,17 @@ checking whether something was copied, because macOS has no notice for that.
 
 ## Privacy
 
-Everything stays on this Mac, in `~/Library/Application Support/Ledge`, readable only by your account. Anything a password
+Everything stays on this Mac, in `~/Library/Application Support/Eave`, readable only by your account. Anything a password
 manager marks as private is never kept. The only things fetched from the internet are album covers from Spotify.
 
 ## Working on it
 
 ```bash
 # Throwaway storage, never your real history. Built outside this folder, like build.sh does.
-swift test --scratch-path ~/Library/Caches/com.hambleton.ledge.build/tests
+swift test --scratch-path ~/Library/Caches/com.hambleton.eave.build/tests
 
 # Pictures of every tab, or with --motion only the opening and closing, frame by frame.
-/Applications/Ledge.app/Contents/MacOS/Ledge --snapshots ~/Desktop/ledge-pictures
+/Applications/Eave.app/Contents/MacOS/Eave --snapshots ~/Desktop/eave-pictures
 ```
 
 The look follows [nathanham.tech](https://nathanham.tech): black, SF Mono, a `>` prompt, character-cell meters and an accent that

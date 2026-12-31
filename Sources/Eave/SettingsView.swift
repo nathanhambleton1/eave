@@ -23,7 +23,7 @@ struct SettingsView: View {
             }
             HStack {
                 Spacer()
-                TextButton("quit Ledge") { NSApp.terminate(nil) }
+                TextButton("quit Eave") { NSApp.terminate(nil) }
             }
             .padding(.top, 6)
         }

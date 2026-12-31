@@ -12,7 +12,7 @@ final class HotKey {
     private(set) var registered = false
     var label: String { usesCommand ? "⌘space" : "⌥space" }
 
-    private static let log = Logger(subsystem: "com.hambleton.ledge", category: "shortcut")
+    private static let log = Logger(subsystem: "com.hambleton.eave", category: "shortcut")
     private var ref: EventHotKeyRef?
     private var started = false
     private var watch: NSKeyValueObservation?
@@ -44,7 +44,7 @@ final class HotKey {
         ref = nil
         usesCommand = !rival
         let status = RegisterEventHotKey(UInt32(kVK_Space), UInt32(usesCommand ? cmdKey : optionKey),
-                                         EventHotKeyID(signature: 0x4C444745, id: 1), GetApplicationEventTarget(), 0, &ref)
+                                         EventHotKeyID(signature: 0x45415645, id: 1), GetApplicationEventTarget(), 0, &ref)
         registered = status == noErr
         Self.log.notice("search shortcut is \(self.label, privacy: .public), status \(status)")
         NotchModel.shared.shortcut = label

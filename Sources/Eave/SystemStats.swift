@@ -164,7 +164,7 @@ struct AppUsage: Identifiable, Sendable {
 
 /// What each app is using, with its helper processes added up. Works on its own queue.
 final class ProcessSampler: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "ledge.processes", qos: .utility)
+    private let queue = DispatchQueue(label: "eave.processes", qos: .utility)
     private var last: [pid_t: UInt64] = [:]
     private var lastAt: UInt64 = 0
     private var paths: [pid_t: String] = [:]

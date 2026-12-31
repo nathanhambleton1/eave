@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Ledge.app and installs it in /Applications.
+# Builds Eave.app and installs it in /Applications.
 #   ./build.sh                build, install and open
 #   ./build.sh --no-install   just build
 #
@@ -8,16 +8,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUNDLE_ID="com.hambleton.ledge"
+BUNDLE_ID="com.hambleton.eave"
 VERSION="1.0"
-OUT="$HOME/Library/Caches/com.hambleton.ledge.build"
-APP="$OUT/Ledge.app"
+OUT="$HOME/Library/Caches/com.hambleton.eave.build"
+APP="$OUT/Eave.app"
 mkdir -p "$OUT"
 
 swift build -c release --scratch-path "$OUT/swift"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$OUT/swift/release/Ledge" "$APP/Contents/MacOS/Ledge"
+cp "$OUT/swift/release/Eave" "$APP/Contents/MacOS/Eave"
 
 # App icon, drawn by icon.swift.
 if [ ! -f "$OUT"/AppIcon.icns ] || [ icon.swift -nt "$OUT"/AppIcon.icns ]; then
@@ -37,10 +37,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Ledge</string>
-  <key>CFBundleDisplayName</key><string>Ledge</string>
+  <key>CFBundleName</key><string>Eave</string>
+  <key>CFBundleDisplayName</key><string>Eave</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-  <key>CFBundleExecutable</key><string>Ledge</string>
+  <key>CFBundleExecutable</key><string>Eave</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -50,11 +50,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <!-- No Dock icon or menu bar: it lives in the notch. -->
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Ledge uses this to show and control your music, and for commands like dark mode.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Eave uses this to show and control your music, and for commands like dark mode.</string>
   <key>CFBundleURLTypes</key>
   <array><dict>
     <key>CFBundleURLName</key><string>$BUNDLE_ID</string>
-    <key>CFBundleURLSchemes</key><array><string>ledge</string></array>
+    <key>CFBundleURLSchemes</key><array><string>eave</string></array>
   </dict></array>
 </dict>
 </plist>
@@ -63,16 +63,16 @@ PLIST
 xattr -cr "$APP"
 # Signed with an Apple Development certificate when there is one: macOS ties permissions to the
 # signature, and an ad-hoc one changes with every build, which would ask for them all again.
-IDENTITY="${LEDGE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}"
+IDENTITY="${EAVE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}"
 codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP"
 
 if [ "${1:-}" != "--no-install" ]; then
-  osascript -e 'if application id "com.hambleton.ledge" is running then tell application id "com.hambleton.ledge" to quit' 2>/dev/null || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Ledge >/dev/null || break; sleep 0.2; done
-  pkill -x Ledge 2>/dev/null || true
-  rm -rf /Applications/Ledge.app
-  cp -R "$APP" /Applications/Ledge.app
-  open /Applications/Ledge.app
-  echo "Installed and opened /Applications/Ledge.app"
+  osascript -e 'if application id "com.hambleton.eave" is running then tell application id "com.hambleton.eave" to quit' 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Eave >/dev/null || break; sleep 0.2; done
+  pkill -x Eave 2>/dev/null || true
+  rm -rf /Applications/Eave.app
+  cp -R "$APP" /Applications/Eave.app
+  open /Applications/Eave.app
+  echo "Installed and opened /Applications/Eave.app"
 fi

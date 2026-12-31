@@ -23,7 +23,7 @@ final class Music {
     private(set) var duration = 0.0
     private(set) var artwork: NSImage?
     private(set) var shuffling = false
-    /// Set while macOS hasn't been told that Ledge may control this player.
+    /// Set while macOS hasn't been told that Eave may control this player.
     private(set) var blocked: Player?
     private var anchor = (position: 0.0, at: Date())
 

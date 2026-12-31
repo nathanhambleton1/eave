@@ -3,7 +3,7 @@ import AppKit
 /// Runs AppleScript off the main thread, one at a time, and keeps compiled scripts for next time.
 final class Scripts: @unchecked Sendable {
     static let shared = Scripts()
-    private let queue = DispatchQueue(label: "ledge.scripts", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "eave.scripts", qos: .userInitiated)
     private var compiled: [String: NSAppleScript] = [:]
 
     enum Failure: Error { case notAllowed, failed(String) }
@@ -20,7 +20,7 @@ final class Scripts: @unchecked Sendable {
             } else {
                 let code = error?[NSAppleScript.errorNumber] as? Int
                 let message = error?[NSAppleScript.errorMessage] as? String ?? "The script did not run"
-                NSLog("Ledge: script failed (\(code ?? 0)): \(message)")
+                NSLog("Eave: script failed (\(code ?? 0)): \(message)")
                 result = .failure(code == -1743 ? .notAllowed : .failed(message))
             }
             if let done { DispatchQueue.main.async { MainActor.assumeIsolated { done(result) } } }
@@ -29,7 +29,7 @@ final class Scripts: @unchecked Sendable {
 
     enum Permission { case allowed, denied, notAsked, unknown }
 
-    /// Whether Ledge may control an app, without making macOS ask.
+    /// Whether Eave may control an app, without making macOS ask.
     static func permission(for bundleID: String) -> Permission {
         let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
         guard let desc = target.aeDesc else { return .unknown }

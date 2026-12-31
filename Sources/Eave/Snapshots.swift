@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// `Ledge --snapshots <folder>` (add `--motion` for only the opening, switching and closing) saves pictures of every tab, and of the opening frame by frame, over a made-up
-/// desktop. It only ever captures Ledge's own two windows, so it needs no screen recording permission.
+/// `Eave --snapshots <folder>` (add `--motion` for only the opening, switching and closing) saves pictures of every tab, and of the opening frame by frame, over a made-up
+/// desktop. It only ever captures Eave's own two windows, so it needs no screen recording permission.
 @MainActor
 enum Snapshots {
     nonisolated static var requested: Bool { CommandLine.arguments.contains("--snapshots") }
@@ -128,7 +128,7 @@ enum Snapshots {
         guard let backdrop, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return }
         var ids: [UnsafeRawPointer?] = [NotchController.shared.panel, backdrop].map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
         guard let list = CFArrayCreate(nil, &ids, ids.count, nil),
-              let image = unsafeBitCast(symbol, to: Create.self)(.null, list, 0)?.takeRetainedValue() else { return NSLog("Ledge: no picture for \(name)") }
+              let image = unsafeBitCast(symbol, to: Create.self)(.null, list, 0)?.takeRetainedValue() else { return NSLog("Eave: no picture for \(name)") }
         // The hardware notch isn't in any picture the Mac can take, so it's drawn in, to see what it covers.
         let picture = NSBitmapImageRep(cgImage: image), notch = NotchModel.shared.notch, scale = CGFloat(image.width) / backdrop.frame.width
         NSGraphicsContext.saveGraphicsState()
