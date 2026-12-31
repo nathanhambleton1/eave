@@ -200,14 +200,13 @@ import Testing
 @MainActor @Suite struct ReachTests {
     private let frame = CGRect(x: 100, y: 0, width: 272, height: 33.5)
 
-    private func path(_ x: Double, _ y: Double) -> Path { NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), amount: 1)).path(in: frame) }
+    private var still: CGRect { NotchShape(flare: 6, corner: 11).path(in: frame).boundingRect }
 
-    private func outline(_ x: Double, _ y: Double, amount: Double = 1) -> CGRect {
-        NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), amount: amount)).path(in: frame).boundingRect
-    }
+    private func path(_ x: Double, _ y: Double) -> Path { NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), from: frame.size)).path(in: frame) }
+
+    private func outline(_ x: Double, _ y: Double) -> CGRect { path(x, y).boundingRect }
 
     @Test func leansTowardsTheMouseOnly() {
-        let still = outline(0, 60, amount: 0)
         let down = outline(0, 60)
         #expect(down.maxY > still.maxY + 3 && abs(down.minX - still.minX) < 0.5 && abs(down.maxX - still.maxX) < 0.5)
         // Just outside each side, below the corners that flare out at the top.
@@ -216,14 +215,61 @@ import Testing
         #expect(path(160, 16).contains(right) && !path(160, 16).contains(left))
     }
 
-    @Test(arguments: [1.0, 4, 10, 20, 40, 79]) func neverGetsToTheMouse(_ distance: Double) {
+    @Test(arguments: [1.0, 4, 10, 20, 40, 79, 109]) func neverGetsToTheMouse(_ distance: Double) {
         let bottom = outline(0, 33.5 + distance).maxY
         #expect(bottom < 33.5 + distance && bottom <= 33.5 + NotchShape.Reach.most && bottom >= 33.4)
     }
 
     @Test func farAwayOrInsideNothingHappens() {
-        let still = outline(0, 0, amount: 0)
-        for (x, y) in [(0.0, 33.5 + 81), (-300, 20), (0, 15)] { #expect(abs(outline(x, y).maxY - still.maxY) < 0.01) }
+        for (x, y) in [(0.0, 33.5 + 111), (-300, 20), (0, 15)] { #expect(abs(outline(x, y).maxY - still.maxY) < 0.01) }
+    }
+
+    /// It once moved only what was near the mouse, which looked like a spike.
+    @Test func bringsTheWholeNotchAlong() {
+        // The underside, a tenth of the way in from each end and in the middle.
+        func drop(_ mouse: Double, at x: Double) -> Double {
+            let shape = path(mouse, 65)
+            var y = 33.0
+            while shape.contains(CGPoint(x: x, y: y)) { y += 0.1 }
+            return y - 33.5
+        }
+        let middle = drop(0, at: 236)
+        #expect(middle > 14 && drop(0, at: 132) > middle * 0.3 && drop(0, at: 340) > middle * 0.3)
+        // Off to one side, the other still comes a little.
+        #expect(drop(-80, at: 156) > 14 && drop(-80, at: 316) > 2)
+    }
+
+    /// The side once leapt out as the mouse went past the corner. Speeds are in points a second, 1500 being a flick.
+    @Test(arguments: [150.0, 400, 1500]) func neverJolts(_ speed: Double) {
+        let m = Motion(view: NSView()), size = CGSize(width: 272, height: 33.5)
+        m.rest(at: size)
+        var boxes: [CGRect] = []
+        for i in 0..<Int((500 / speed + 1) * 120) {
+            let x = -250 + speed * Double(i) / 120
+            m.lean(toward: x < 246 ? CGPoint(x: x, y: 60) : nil)
+            m.advance(by: 1.0 / 120)
+            let reach = NotchShape.Reach(along: m.along.value, pull: CGVector(dx: m.pullX.value, dy: m.pullY.value))
+            boxes.append(NotchShape(flare: 6, corner: 11, reach: reach).path(in: frame).boundingRect)
+        }
+        for side in [\CGRect.minX, \.maxX, \.maxY] {
+            let at = boxes.map { $0[keyPath: side] }
+            let jolts = zip(zip(at, at.dropFirst()), at.dropFirst(2)).map { abs($0.0 - 2 * $0.1 + $1) }
+            #expect(jolts.max()! < 0.3)
+        }
+    }
+
+    /// The notch in the screen is black too, so any of it left uncovered would show as a crease in the bubble.
+    @Test func coversTheRealNotch() {
+        let r = CGRect(x: 0, y: 0, width: 197, height: 33)
+        for x in stride(from: -200.0, through: 200, by: 10) {
+            for y in stride(from: 0.0, through: 140, by: 10) {
+                let shape = NotchShape(flare: 6, corner: 11, reach: .init(toward: CGPoint(x: x, y: y), from: r.size)).path(in: r)
+                for degrees in stride(from: 0.0, through: 90, by: 15) {
+                    let a = degrees * .pi / 180, across = 9.4 * cos(a), down = 23 + 9.4 * sin(a)
+                    #expect(shape.contains(CGPoint(x: 16 - across, y: down)) && shape.contains(CGPoint(x: 181 + across, y: down)), "mouse at \(x), \(y)")
+                }
+            }
+        }
     }
 
     @Test func staysStuckToTheScreen() {
@@ -234,29 +280,31 @@ import Testing
     @Test func leansGently() {
         let m = Motion(view: NSView())
         m.rest(at: CGSize(width: 272, height: 33.5))
+        let asked = NotchShape.Reach(toward: CGPoint(x: 0, y: 70), from: CGSize(width: 272, height: 33.5)).pull.dy
         var last = 0.0, fastest = 0.0, furthest = 0.0
-        for i in 0..<240 {
-            m.lean(toward: i < 120 ? CGPoint(x: 0, y: 60) : nil)
+        for i in 0..<360 {
+            m.lean(toward: i < 180 ? CGPoint(x: 0, y: 70) : nil)
             m.advance(by: 1.0 / 120)
-            (fastest, furthest) = (max(fastest, abs(m.reach.value - last)), max(furthest, m.reach.value))
-            last = m.reach.value
+            (fastest, furthest) = (max(fastest, abs(m.pullY.value - last)), max(furthest, m.pullY.value))
+            last = m.pullY.value
         }
-        // No more than half a point a frame, never past where it's going, and never dented on the way back.
-        #expect(fastest * NotchShape.Reach.most < 0.5 && furthest <= 1.001 && last > -0.001)
+        // Little more than half a point a frame, never past where it's going, and never dented on the way back.
+        #expect(asked > 15 && fastest < 0.65 && furthest > asked - 0.2 && furthest <= asked + 0.01 && last > -0.01 && last < 0.1)
     }
 
     @Test func followsAndLetsGo() {
-        let m = Motion(view: NSView())
-        m.rest(at: CGSize(width: 272, height: 33.5))
+        let m = Motion(view: NSView()), size = CGSize(width: 272, height: 33.5)
+        func along(_ x: Double) -> Double { NotchShape.Reach(toward: CGPoint(x: x, y: 60), from: size).along }
+        m.rest(at: size)
         m.lean(toward: CGPoint(x: 20, y: 60))
-        #expect(m.reachX.value == 20)  // straight at the mouse, not swinging in from somewhere else
-        for x in 20...60 { m.lean(toward: CGPoint(x: x, y: 60)); m.advance(by: 1.0 / 120) }
-        #expect(m.reachX.value < 60)  // a little behind
-        for _ in 0..<180 { m.advance(by: 1.0 / 120) }
-        #expect(m.isResting && abs(m.reachX.value - 60) < 0.5)
+        #expect(m.along.value == along(20))  // straight at the mouse, not rolling in from somewhere else
+        for x in 20...100 { m.lean(toward: CGPoint(x: x, y: 60)); m.advance(by: 1.0 / 120) }
+        #expect(m.along.value < along(100))  // a little behind
+        for _ in 0..<240 { m.advance(by: 1.0 / 120) }
+        #expect(m.isResting && abs(m.along.value - along(100)) < 0.002 && m.pullY.value > 10)
         m.lean(toward: nil)
         for _ in 0..<240 { m.advance(by: 1.0 / 120) }
-        #expect(m.isResting && abs(m.reach.value) < 0.01)
+        #expect(m.isResting && abs(m.pullY.value) < 0.1)
     }
 }
 

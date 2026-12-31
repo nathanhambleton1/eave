@@ -50,8 +50,9 @@ struct Spring {
 final class Motion: NSObject {
     var width = Spring(0), height = Spring(0), flare = Spring(NotchModel.closedFlare), corner = Spring(NotchModel.closedCorner)
     var bulge = Spring(0), ink = Spring(1), glint = Spring(0)
-    /// Where the closed notch is leaning, from the middle of its top edge, and how much.
-    var reachX = Spring(0), reachY = Spring(0), reach = Spring(0)
+    /// Which way the closed notch is drawn, how far, and from where round its outline. The springs are on the pull and not
+    /// on the mouse, so however it moves, even flicked past a corner, the outline can't jolt.
+    var pullX = Spring(0), pullY = Spring(0), along = Spring(0.5)
     /// Called once everything has come to rest.
     var onRest: () -> Void = {}
     /// 1 except while being filmed, when time runs slower so each frame can be looked at.
@@ -78,7 +79,8 @@ final class Motion: NSObject {
         flare.velocity = 260
         glint.jump(to: 0)
         glint.go(to: 1, response: 1.0, damping: 1, after: 0.12)
-        reach.go(to: 0, response: 0.16, damping: 1)
+        pullX.go(to: 0, response: 0.16, damping: 1)
+        pullY.go(to: 0, response: 0.16, damping: 1)
         start()
     }
 
@@ -122,14 +124,16 @@ final class Motion: NSObject {
     func lean(toward point: CGPoint?) {
         guard !reduce else { return }
         if let point {
-            // Starting out, it leans straight at the mouse instead of swinging round from wherever it was last.
-            if reach.target == 0, abs(reach.value) < 0.05 { reachX.jump(to: point.x); reachY.jump(to: point.y) }
-            reachX.go(to: point.x, response: 0.44, damping: 1)
-            reachY.go(to: point.y, response: 0.44, damping: 1)
-            reach.go(to: 1, response: 0.65, damping: 1)
+            let reach = NotchShape.Reach(toward: point, from: CGSize(width: width.target, height: height.target))
+            // Starting out, it's drawn straight at the mouse instead of rolling round from wherever it was last.
+            if hypot(pullX.value, pullY.value) < 0.5 { along.jump(to: reach.along) }
+            along.go(to: reach.along, response: 0.5, damping: 1)
+            pullX.go(to: reach.pull.dx, response: 0.65, damping: 1)
+            pullY.go(to: reach.pull.dy, response: 0.65, damping: 1)
         } else {
-            guard reach.target != 0 else { return }
-            reach.go(to: 0, response: 0.55, damping: 1)
+            guard pullX.target != 0 || pullY.target != 0 else { return }
+            pullX.go(to: 0, response: 0.75, damping: 1)
+            pullY.go(to: 0, response: 0.75, damping: 1)
         }
         start()
     }
@@ -146,7 +150,8 @@ final class Motion: NSObject {
         corner.go(to: open ? NotchModel.openCorner : NotchModel.closedCorner, response: 0.16, damping: 1)
         flare.go(to: open ? NotchModel.openFlare : NotchModel.closedFlare, response: 0.16, damping: 1)
         ink.go(to: open ? 0 : 1, response: 0.16, damping: 1)
-        reach.jump(to: 0)
+        pullX.jump(to: 0)
+        pullY.jump(to: 0)
         bulge.jump(to: 0)
         glint.jump(to: 0)
         start()
@@ -177,7 +182,7 @@ final class Motion: NSObject {
         if isResting {
             link.invalidate()
             self.link = nil
-            for part in [\Motion.width, \.height, \.flare, \.corner, \.bulge, \.ink, \.glint, \.reachX, \.reachY, \.reach] { self[keyPath: part].jump(to: self[keyPath: part].target) }
+            for part in [\Motion.width, \.height, \.flare, \.corner, \.bulge, \.ink, \.glint, \.pullX, \.pullY, \.along] { self[keyPath: part].jump(to: self[keyPath: part].target) }
             publish()
             onRest()
         }
@@ -186,19 +191,19 @@ final class Motion: NSObject {
     func advance(by time: Double) {
         width.step(time); height.step(time); flare.step(time); corner.step(time)
         bulge.step(time); ink.step(time); glint.step(time)
-        reachX.step(time); reachY.step(time); reach.step(time)
+        pullX.step(time); pullY.step(time); along.step(time)
     }
 
     var isResting: Bool {
         width.isResting(within: 0.25) && height.isResting(within: 0.25) && flare.isResting(within: 0.1) && corner.isResting(within: 0.1)
             && bulge.isResting(within: 0.15) && ink.isResting(within: 0.004) && glint.isResting(within: 0.01)
-            && reach.isResting(within: 0.01) && (reach.target == 0 || reachX.isResting(within: 0.4) && reachY.isResting(within: 0.4))
+            && pullX.isResting(within: 0.1) && pullY.isResting(within: 0.1) && along.isResting(within: 0.002)
     }
 
     private func publish() {
         let outline = NotchModel.Outline(
             width: width.value, height: height.value, flare: flare.value, corner: corner.value, bulge: bulge.value,
-            reach: .init(toward: CGPoint(x: reachX.value, y: reachY.value), amount: reach.value),
+            reach: .init(along: along.value, pull: CGVector(dx: pullX.value, dy: pullY.value)),
             ink: min(max(ink.value, 0), 1), glint: min(max(glint.value, 0), 1))
         if NotchModel.shared.outline != outline { NotchModel.shared.outline = outline }
     }
